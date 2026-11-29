@@ -583,6 +583,7 @@
     $$("#route .station, #tabbar a").forEach(a => a.setAttribute("aria-current", a.dataset.tab === tab ? "page" : "false"));
     cleanup.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); cleanup = [];
     const old = $("#view"), fresh = old.cloneNode(false); old.replaceWith(fresh);
+    fresh.dataset.page = page;
     notice();
     PAGES[page](fresh);
     window.scrollTo(0, 0);

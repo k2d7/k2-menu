@@ -394,8 +394,10 @@ input[type="range"] { width: 100%; accent-color: var(--gold-deep); }
 .home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 .home-grid > * { min-width: 0; align-content: start; }
 .home-grid > .wide, .home-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-/* very wide screens: keep the page beside the menu instead of floating in the middle */
-@media (min-width: 1640px) { main.wrap, .foot.wrap, .notice .wrap { margin-inline-start: 0; } }
+/* home on wide screens: the sky fills the whole width, its text and the cards line up in one centred column */
+main.wrap[data-page="home"] { max-width: none; }
+main.wrap[data-page="home"] > .home-grid { width: 100%; max-width: 1280px; margin-inline: auto; }
+main.wrap[data-page="home"] > .sky-hero { padding-inline: max(28px, calc((100% - 1280px) / 2 + 20px)); }
 .lore-card { padding: 18px 20px; display: grid; gap: 8px; }
 .lore-card blockquote { margin: 0; font-size: 16px; line-height: 1.8; }
 .lore-card cite { font-weight: 700; color: var(--gold-deep); font-style: normal; }
