@@ -44,6 +44,8 @@ with open(os.path.join(WEB, "data", "cities.json"), encoding="utf-8") as f:
     CITIES = {c["id"]: c for c in json.load(f)}
 with open(os.path.join(WEB, "data", "airports.json"), encoding="utf-8") as f:
     AIRPORTS = json.load(f)
+with open(os.path.join(WEB, "data", "airport_geo.json"), encoding="utf-8") as f:
+    AIRPORT_GEO = json.load(f)  # real airport positions (airports.json has the city's position for some codes)
 BACKGROUND = "--background" in sys.argv
 # Website mode: the same app served to browsers on the internet (keys come from env vars,
 # each visitor's data stays in their own browser).
@@ -1138,6 +1140,165 @@ def check_reminders():
         store_put("trips", trips)
 
 
+# ---------------------------------------------------------------- ready trip ("one sentence, one trip")
+def _geo_km(lat1, lng1, lat2, lng2):
+    import math
+    r = math.pi / 180
+    x = math.sin((lat2 - lat1) * r / 2) ** 2 + math.cos(lat1 * r) * math.cos(lat2 * r) * math.sin((lng2 - lng1) * r / 2) ** 2
+    return 12742 * math.asin(math.sqrt(x))
+
+
+def _flight_score(t, style):
+    stops = t.get("transfers") or 0
+    mins = t.get("duration") or t.get("duration_to") or 0
+    if style == "cheap":
+        return t["price"]
+    long_ = max(0, mins - 240) / 600
+    if style == "comfort":
+        return t["price"] * (1 + 0.6 * stops + long_)
+    return t["price"] * (1 + 0.15 * stops + 0.5 * long_)
+
+
+def _hotel_pool(hotels, style, lm):
+    for h in hotels:
+        h["km"] = round(_geo_km(lm["lat"], lm["lng"], h["lat"], h["lng"]), 1) if lm and h.get("lat") is not None else None
+    pool = [h for h in hotels if h.get("night")]
+
+    def good(h, rating, reviews, km=None):
+        return ((h.get("rating") or 0) >= rating and (h.get("reviews") or 0) >= reviews
+                and (km is None or h["km"] is None or h["km"] <= km))
+    not_hostel = lambda h: not re.search(r"hostel|capsule", h.get("name") or "", re.I)  # dorm-bed prices mislead for a group
+    if style == "cheap":
+        cand = [h for h in pool if good(h, 3.8, 50, 8) and not_hostel(h)] or [h for h in pool if good(h, 3.8, 50, 8)] or pool
+        key = lambda h: h["night"]
+    elif style == "comfort":
+        cand = ([h for h in pool if good(h, 4.4, 200, 4) and (h.get("stars") or 4) >= 4]
+                or [h for h in pool if good(h, 4.2, 100, 6)] or pool)
+        key = lambda h: -(h.get("rating") or 0) * 1000 + h["night"] / 10
+    else:
+        hotel_like = lambda h: (h.get("stars") or 0) >= 3 and not re.search(r"hostel|guest ?house|capsule", h.get("name") or "", re.I)
+        cand = ([h for h in pool if good(h, 4.1, 150, 5) and hotel_like(h)] or [h for h in pool if good(h, 4.1, 150, 5)]
+                or [h for h in pool if good(h, 3.9, 50)] or pool)
+        key = lambda h: h["night"] / max(2.5, h.get("rating") or 3.5) ** 2.2 * (1 + 0.04 * (h["km"] or 0))
+    return sorted(cand, key=key)
+
+
+def api_ready(q, body):
+    """One sentence in, one complete trip out: flight, hotel, getting from the airport, and the total."""
+    cfg = load_config()
+    o = q["origin"].upper()
+    style = q.get("style") if q.get("style") in ("cheap", "comfort") else "best"
+    nights = max(1, min(30, int(q.get("nights") or 5)))
+    adults = max(1, int(q.get("adults") or 1))
+    kids = ages(q.get("children"))
+    month = q.get("month") or (q.get("depart") or "")[:7] or months_ahead(2)[1]
+    note = []
+
+    # 1. destination: the one asked for, or the best value from home that month
+    c = CITIES.get(q.get("city") or "")
+    auto = False
+    if not c:
+        by_iata = {}
+        for x in CITIES.values():
+            if x.get("iata") and x["country"] != "SA" and x["iata"] not in by_iata:
+                by_iata[x["iata"]] = x
+        tickets, _ = _anywhere(cfg, o, month, False)
+        picks = [t for t in tickets if t["destination"] in by_iata]
+        budget = float(q.get("budget") or 0)
+        if budget:
+            per_head = budget / (adults + 0.75 * len(kids))
+            fit = [t for t in picks if t["price"] <= per_head * 0.45]
+            picks = fit or picks
+        if not picks:
+            return {"error": "no_dest"}
+        c, auto = by_iata[picks[0]["destination"]], True
+    d = c["iata"]
+
+    # 2. dates: the day asked for, or the cheapest day that month
+    dep = q.get("depart") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("depart") or "") else None
+    if dep and dep <= dt.date.today().isoformat():
+        dep = None
+    cal_ticket = None
+    if not dep:
+        try:
+            days = _cal(cfg, o, d, month, False, nights)
+        except P.SourceError:
+            days = {}
+        soon = (dt.date.today() + dt.timedelta(days=3)).isoformat()
+        days = {k: v for k, v in days.items() if k >= soon}
+        if days:
+            dep, cal_ticket = min(days.items(), key=lambda kv: kv[1]["price"])
+        else:
+            dep = max(f"{month}-10", (dt.date.today() + dt.timedelta(days=14)).isoformat())
+            note.append("no_calendar")
+    ret = add_days(dep, nights)
+
+    # 3. flight and hotel at the same time
+    infants = len([a for a in kids if a < 2])
+    children = len(kids) - infants
+
+    def find_hotels():
+        lm = (c.get("landmarks") or [None])[0]
+        hotels, google, rooms = [], False, 1
+        if cfg.get("serp_key") and cfg.get("use_serp_hotels", True):
+            try:
+                hotels, google = P.serp_hotels(cfg["serp_key"], f"hotels in {c['en']}", dep, ret, adults, kids), True
+            except P.SourceError:
+                hotels = []
+        if not hotels:
+            per_room, rooms = room_query(adults, kids, 1)
+            try:
+                hotels, google = P.xo_search(c["id"], dep, ret, per_room, rooms), False
+            except P.SourceError:
+                hotels = []
+        pool = _hotel_pool(hotels, style, lm)
+        if not pool:
+            return None
+        pick = pool[0]
+        if google and pick.get("token"):  # Google's list shows "from" prices: get the real one for this group
+            for h in pool[:2]:
+                try:
+                    rates = P.serp_hotel_detail(cfg["serp_key"], h["token"], f"{h['name']} {c['en']}", dep, ret, adults, kids)
+                except P.SourceError:
+                    rates = []
+                if rates:
+                    h["list_night"], h["night"], h["site"], h["link"], h["checked"] = h["night"], rates[0]["night"], rates[0]["site"], rates[0].get("link"), True
+                    h["rates"] = rates[:4]
+                    pick = h
+                    break
+        pick["group_price"] = google  # Google prices cover everyone; the free source prices one room
+        pick["rooms"] = 1 if google else rooms
+        pick["lm"] = lm
+        return pick
+
+    with ThreadPoolExecutor(1) as ex:
+        hotel_job = ex.submit(find_hotels)
+        try:
+            fr = api_flights_search({"origin": o, "destination": d, "depart": dep, "return": ret, "adults": adults,
+                                     "children": children, "infants": infants}, None)
+            tickets = fr.get("tickets") or []
+        except P.SourceError:
+            tickets = []
+        hotel = hotel_job.result()
+    flight = min(tickets, key=lambda t: _flight_score(t, style)) if tickets else cal_ticket
+    if flight is cal_ticket and flight:
+        note.append("flight_estimate")
+
+    # 4. from the airport to the hotel
+    arrival = None
+    ap_code = (flight or {}).get("destination_airport") or P.g_code(d)
+    ap = AIRPORT_GEO.get(ap_code) or AIRPORT_GEO.get(P.g_code(d))
+    if ap and hotel and hotel.get("lat") is not None:
+        ap = {"lat": ap[0], "lng": ap[1]}
+        km = _geo_km(ap["lat"], ap["lng"], hotel["lat"], hotel["lng"]) * 1.25
+        arrival = {"airport": ap_code, "km": round(km), "minutes": int(round((km / 50 * 60 + 10) / 5) * 5),
+                   "maps": "https://www.google.com/maps/dir/?api=1&origin=" + urllib.parse.quote(f"{ap['lat']},{ap['lng']}")
+                           + "&destination=" + urllib.parse.quote(f"{hotel['lat']},{hotel['lng']}") + "&travelmode=driving"}
+    return {"city": {k: c.get(k) for k in ("id", "ar", "en", "iata", "country", "lat", "lng")}, "auto_city": auto,
+            "origin": o, "depart": dep, "return": ret, "nights": nights, "style": style,
+            "flight": flight, "hotel": hotel, "arrival": arrival, "note": note}
+
+
 def api_serp_usage(q, body):
     cfg = load_config()
     if not cfg.get("serp_key"):
@@ -1147,6 +1308,7 @@ def api_serp_usage(q, body):
 
 ROUTES = {
     "serp/usage": api_serp_usage,
+    "ready": api_ready,
     "settings": api_settings,
     "places": api_places,
     "fx": api_fx,

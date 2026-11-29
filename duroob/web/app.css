@@ -601,3 +601,24 @@ details.keys[open] > summary::after { content: "−"; }
 }
 button, a, input, select, textarea, label, summary { touch-action: manipulation; }
 .warn-text { color: var(--high); font-weight: 600; }
+
+/* «رحلتك جاهزة»: one trip card */
+.ask-light { margin-top: 0; max-width: none; }
+.ready { padding: 0; overflow: hidden; display: grid; gap: 0; }
+.ready-cover { aspect-ratio: 16 / 7; background: var(--paper-2); overflow: hidden; }
+.ready-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ready-head { padding: 18px 20px 6px; display: grid; gap: 4px; }
+.ready-head h2 { margin: 0; font-size: 26px; }
+.ready-steps { list-style: none; margin: 0; padding: 6px 20px 4px; display: grid; }
+.rs { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-bottom: 1px dashed var(--line); position: relative; }
+.rs:last-child { border-bottom: 0; }
+.rs-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--paper-2); color: var(--gold-deep); border: 1px solid var(--line); }
+.rs-ic .icon { width: 20px; height: 20px; }
+.rs-body { display: grid; gap: 5px; min-width: 0; justify-items: start; }
+.rs-body > div { justify-self: stretch; }
+.rs-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.rs-top b.num { font-size: 17px; }
+.ready-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 16px 20px; background: var(--paper-2); border-top: 1px solid var(--line); }
+.ready-total .price-big { font-size: 30px; }
+.ready-actions { padding: 14px 20px 4px; gap: 8px; }
+.ready > p.small { padding: 4px 20px 16px; }

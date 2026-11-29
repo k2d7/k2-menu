@@ -244,6 +244,25 @@
       for (const [d, p] of all) days[d] = { price: p, level: p <= sorted[Math.floor(sorted.length * .33)] ? "cheap" : p >= sorted[Math.floor(sorted.length * .7)] ? "high" : "average" };
       return { days, demo: true };
     },
+    "ready"(q) {
+      const per = roomQuery(q), nights = Number(q.nights || 5), today = iso(new Date());
+      let c = CITIES.find(x => x.id === q.city), auto = false;
+      if (!c) { c = CITIES.find(x => x.iata === "IST") || CITIES[0]; auto = true; }
+      const month = q.month || addDays(today, 30).slice(0, 7);
+      let best = null;
+      for (const d of monthDays(month)) { if (d < addDays(today, 3)) continue; const t = cheapest(q.origin, c.iata, d, addDays(d, nights)); if (t && (!best || t.price < best[1].price)) best = [d, t]; }
+      const dep = q.depart || (best ? best[0] : addDays(today, 21)), ret = addDays(dep, nights);
+      const flight = q.depart ? cheapest(q.origin, c.iata, dep, ret) : best && best[1];
+      const hs = hotelSearch({ city: c.id, checkin: dep, checkout: ret, adults: q.adults, children: q.children });
+      const pool = hs.filter(h => h.rating >= (q.style === "comfort" ? 4.5 : q.style === "cheap" ? 3.6 : 4.1));
+      const pick = (q.style === "comfort" ? pool.sort((a, b) => b.rating - a.rating) : pool.sort((a, b) => a.night - b.night))[0] || hs[0];
+      const lm = c.landmarks[0];
+      return { city: { id: c.id, ar: c.ar, en: c.en, iata: c.iata, country: c.country, lat: c.lat, lng: c.lng }, auto_city: auto, origin: q.origin,
+        depart: dep, return: ret, nights, style: q.style || "best", flight,
+        hotel: Object.assign({}, pick, { site: pick.rates[0].site, rooms: per.rooms, group_price: false, km: Math.round(Math.hypot((pick.lat - lm.lat) * 111, (pick.lng - lm.lng) * 111 * Math.cos(lm.lat * Math.PI / 180)) * 10) / 10, lm }),
+        arrival: { airport: c.iata, km: 25, minutes: 40, maps: "https://www.google.com/maps" }, note: [], demo: true };
+    },
+
     "trip"(q) {
       const c = CITIES.find(x => x.id === q.city), nights = Number(q.nights || 5), per = roomQuery(q);
       const cands = [];

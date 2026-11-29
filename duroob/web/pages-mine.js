@@ -22,14 +22,14 @@
     const soon = [];
     for (const t of S.trips || []) for (const r of t.reminders || []) if (!r.done && r.date <= addDays(today(), 14)) soon.push(Object.assign({ trip: t }, r));
     soon.sort((a, b) => a.date < b.date ? -1 : 1);
-    const examples = [tx("إسطنبول في يوليو ٥ ليالي أنا وزوجتي وولدين"), tx("عمرة في يناير ٤ ليالي"), tx("عندي ٦٠٠٠ ريال للصيف وين أروح؟"), tx("فنادق دبي الأسبوع الجاي ليلتين")];
+    const examples = [tx("إسطنبول الشهر الجاي ٥ ليالي أنا وأخوي بحدود ٨ آلاف"), tx("عندي ٤٠٠٠ للويكند وين أروح؟"), tx("دبي ٣ ليالي أنا وزوجتي"), tx("عمرة في يناير ٤ ليالي")];
     root.innerHTML = `
       <section class="sky-hero" aria-label="${tx("دروب")}">
         <div class="moon"></div>
         <div class="greet">${greet}${tx("، ")}${tx("يا مسافر")}</div>
         <h1>${tx("وين وجهتك الجاية؟")}</h1>
         <form class="ask" id="ask" autocomplete="off">
-          <div class="ask-row"><input id="ask-in" placeholder="${tx("اكتب بكلامك، مثلاً: إسطنبول في الصيف ٥ ليالي")}" aria-label="${tx("ابحث بكلامك")}"><button class="btn btn-primary" type="submit">${tx("دوّر")}</button></div>
+          <div class="ask-row"><input id="ask-in" placeholder="${tx("قل وين ومتى ومين معك، ودروب يرتّبها")}" aria-label="${tx("ابحث بكلامك")}"><button class="btn btn-primary" type="submit">${tx("رتّبها")}</button></div>
           <div class="ask-read" id="ask-read"></div>
           <div class="ask-hints">${examples.map(e => `<button type="button" data-ex="${esc(e)}">${esc(e)}</button>`).join("")}</div>
         </form>
@@ -71,9 +71,13 @@
     let timer;
     inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { const v = inp.value.trim(); read.textContent = v.length > 3 ? tx("فهمت:") + " " + describe(DX.parseQuery(v)) : ""; }, 250); });
     $$("[data-ex]", root).forEach(b => b.addEventListener("click", () => { inp.value = b.dataset.ex; inp.dispatchEvent(new Event("input")); inp.focus(); }));
-    $("#ask").addEventListener("submit", e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return inp.focus(); runAsk(DX.parseQuery(v)); });
+    $("#ask").addEventListener("submit", e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return inp.focus(); runAsk(DX.parseQuery(v), v); });
   });
-  function runAsk(q) {
+  // A sentence about a trip opens «رحلتك جاهزة»; asks for one thing (hotels, Umrah, best time...) open that page.
+  D.runAsk = (q, text) => runAsk(q, text);
+  function runAsk(q, text) {
+    const wantsTickets = /طيران|تذكر|تذاكر|flight|ticket/i.test(text || "");
+    if (["trip", "budget", "where"].includes(q.intent) || (q.intent === "flights" && !wantsTickets)) return D.readyFrom(q, text);
     const home = S.settings.home || "RUH", o = q.origin ? { code: q.origin.code, name: placeName(q.origin.code) } : { code: home, name: placeName(home) };
     if (q.group) S.prefs.people = JSON.parse(JSON.stringify(q.group.people));
     else if (q.people) {

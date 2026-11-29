@@ -175,7 +175,11 @@
     }
     // nights
     let m = t.match(/(\d+|[^\s]+)\s*(ليالي|ليله|ليال|ايام|يوم|nights?|days?)/);
-    if (/ليلتين|يومين/.test(t)) out.nights = 2; else if (/اسبوعين|two weeks/.test(t)) out.nights = 14; else if (/اسبوع|week/.test(t)) out.nights = 7;
+    if (/ويكند|ويك اند|نهايه الاسبوع|weekend/.test(t) && !out.date) {  // the coming Thursday (the Saudi weekend trip)
+      let d = D.addDays(D.today(), 1); while (new Date(d + "T12:00:00").getDay() !== 4) d = D.addDays(d, 1);
+      out.date = d; out.month = d.slice(0, 7);
+    }
+    if (/ليلتين|يومين|ويكند|ويك اند|نهايه الاسبوع|weekend/.test(t)) out.nights = 2; else if (/اسبوعين|two weeks/.test(t)) out.nights = 14; else if (/اسبوع|week/.test(t)) out.nights = 7;
     else if (m) { const n = numIn(m[1]); if (n && n < 60) out.nights = n; }
     // people
     let adults = null, children = 0, infants = 0;
@@ -189,8 +193,10 @@
     if (/العائله|عائلتي|العيله|family/.test(t) && adults == null && !children) { const fam = (D.S.groups || []).find(g => /عائل|family/i.test(g.name)); if (fam) out.group = fam; else { adults = 2; children = 2; } }
     if (adults != null || children || infants) out.people = { adults: adults || 1, children, infants };
     // budget
-    m = t.match(/(\d[\d,.]*)\s*(الف|k)?\s*(ريال|ر\.?س|sar|درهم|دولار|\$)?/);
-    if (/(عندي|ميزاني|ميزانيه|budget|بحدود|ب حدود)/.test(t) && m) out.budget = Number(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1);
+    // the number right after the budget word ("بحدود ٨ آلاف", "عندي 6000"), not the first number in the sentence
+    m = t.match(/(?:عندي|ميزانيتي|ميزانيه|ميزاني|budget|بحدود|ب حدود|حدود|ما يتعدي|under)\s*(?:ب\s*)?(\d[\d,.]*)\s*(الف|الاف|k)?/)
+      || t.match(/(\d[\d,.]*)\s*(الف|الاف|k)?\s*(ريال|ر\.?س|sar|درهم|دولار|\$)/);
+    if (m) { const n = Number(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1); if (n >= 300) out.budget = n; }
     // intent
     if (/عمره|umrah/.test(t)) out.intent = "umrah";
     else if (out.budget) out.intent = "budget";

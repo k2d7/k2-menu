@@ -1,0 +1,177 @@
+/* Duroob — «رحلتك جاهزة»: one sentence in, one complete trip out (flight, hotel, getting there, total). */
+(function () {
+  "use strict";
+  const { X, S, ICON, $, $$, esc, sar, addDays, fmtDay, fmtDayLong, fmtMonth, uid, api, save, withLoad, toast, seg, bindSeg, hero, party, partyLabel,
+    placeName, airline, hhmm, dur, groupPrice, dailyCost, visaOf, gFlights, gHotels, gMaps, waLink, go, more, cityField, bindCity, travelersField,
+    bindTravelers, months12, defaultMonth, errorBox } = window.D;
+  const R = { res: null, key: "" };
+  const STYLES = [["best", tx("الأفضل")], ["cheap", tx("الأرخص")], ["comfort", tx("الأريح")]];
+
+  // Apply a parsed sentence (DX.parseQuery) to the ready-trip request and open the page.
+  D.readyFrom = (q, text) => {
+    const home = S.settings.home || "RUH";
+    if (q.group) S.prefs.people = JSON.parse(JSON.stringify(q.group.people));
+    else if (q.people) {  // "أنا وأخوي" = two adults for this trip
+      const y = new Date().getFullYear(), ps = [];
+      for (let i = 0; i < q.people.adults; i++) ps.push({ by: y - 30 });
+      for (let i = 0; i < q.people.children; i++) ps.push({ by: y - 8 });
+      for (let i = 0; i < q.people.infants; i++) ps.push({ by: y - 1 });
+      S.prefs.people = ps;
+    }
+    const dest = q.dest, city = dest && dest.city ? dest.city : (dest && D.cityByIata(dest.code) || {}).id || "";
+    S.prefs.ready = Object.assign({ style: "best" }, S.prefs.ready, {
+      text: text || "", o: q.origin ? q.origin.code : home, city, month: q.month || (q.date ? q.date.slice(0, 7) : defaultMonth()),
+      date: q.date || "", nights: q.nights || 5, budget: q.budget ? Math.round(I18N.toSAR(q.budget)) : 0
+    });
+    save("prefs"); R.res = null; go("#ready");
+  };
+
+  const describe = r => {
+    const c = X.cities.find(x => x.id === r.city);
+    return [c ? L(c) : tx("دروب يختار الوجهة"), r.date ? fmtDay(r.date) : fmtMonth(r.month), P(r.nights, "night"), partyLabel(party()),
+      r.budget ? `${tx("بحدود")} ${sar(r.budget)}` : ""].filter(Boolean).join(" · ");
+  };
+
+  D.page("ready", root => {
+    const r = S.prefs.ready || (S.prefs.ready = { o: S.settings.home || "RUH", city: "", month: defaultMonth(), nights: 5, budget: 0, style: "best", text: "" });
+    root.innerHTML = `${hero("ready", tx("رتّب لي رحلة"), "", ["#home", tx("الرئيسية")])}
+      <section class="panel panel-pad" style="display:grid;gap:12px">
+        <form class="ask ask-light" id="rask" autocomplete="off">
+          <div class="ask-row"><input id="rask-in" value="${esc(r.text || "")}" placeholder="${tx("مثلاً: إسطنبول الشهر الجاي ٥ ليالي أنا وأخوي بحدود ٨ آلاف")}" aria-label="${tx("اكتب طلبك")}"><button class="btn btn-primary" type="submit">${tx("رتّبها")}</button></div>
+        </form>
+        <div class="small muted" id="r-read">${tx("طلبك:")} ${esc(describe(r))}</div>
+        <div class="row" style="align-items:center;gap:10px"><span class="small">${tx("أبيها:")}</span>${seg("rstyle", STYLES, r.style || "best")}</div>
+        ${more(`<form id="rform" class="row" style="align-items:end">
+          ${cityField("r-city", tx("الوجهة (فاضية = دروب يختار)"), r.city)}
+          <div class="field"><label for="r-month">${tx("الشهر")}</label><select class="input" id="r-month">${months12().map(m => `<option value="${m}" ${m === r.month ? "selected" : ""}>${esc(fmtMonth(m))}</option>`).join("")}</select></div>
+          <div class="field"><label for="r-nights">${tx("الليالي")}</label><input class="input num" type="number" min="1" max="30" id="r-nights" value="${r.nights || 5}" style="max-width:90px"></div>
+          ${travelersField("r-trav")}
+          <div class="field"><label for="r-budget">${tx("الميزانية كاملة")} (${I18N.curSym()})</label><input class="input num" type="number" id="r-budget" placeholder="${tx("اختياري")}" value="${r.budget ? Math.round(I18N.fromSAR(r.budget)) : ""}" style="max-width:130px"></div>
+          <button class="btn btn-ghost" type="submit">${tx("حدّث")}</button></form>`)}
+      </section>
+      <div id="r-res"></div>`;
+    bindCity(root, "r-city");
+    bindTravelers(root, "r-trav");
+    bindSeg(root, "rstyle", v => { r.style = v; save("prefs"); run(); });
+    $("#rask", root).addEventListener("submit", e => {
+      e.preventDefault(); const v = $("#rask-in", root).value.trim(); if (!v) return;
+      const q = DX.parseQuery(v);
+      if (q.intent === "umrah") { D.runAsk ? D.runAsk(q) : go("#umrah"); return; }
+      D.readyFrom(q, v);
+    });
+    $("#rform", root).addEventListener("submit", e => {
+      e.preventDefault();
+      const ci = $("#r-city", root);
+      Object.assign(r, { city: ci.value.trim() ? ci.dataset.city || r.city : "", month: $("#r-month", root).value, date: "",
+        nights: Math.max(1, Math.min(30, Number($("#r-nights", root).value) || 5)), budget: Math.round(I18N.toSAR(Number($("#r-budget", root).value || 0))) });
+      save("prefs"); $("#r-read", root).textContent = tx("طلبك:") + " " + describe(r); run();
+    });
+    const key = JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, S.prefs.people]);
+    if (R.res && R.key === key) draw(); else run();
+  });
+
+  async function run() {
+    const r = S.prefs.ready, p = party(), box = $("#r-res"); if (!box) return;
+    R.key = JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, S.prefs.people]);
+    try {
+      R.res = await withLoad(tx("دروب يرتّب رحلتك: الطيران، والفندق، والوصول…"), () => api("ready", {
+        origin: r.o, city: r.city || "", month: r.month, depart: r.date || "", nights: r.nights, adults: p.adults,
+        children: p.childAges.join(","), budget: r.budget || "", style: r.style || "best" }));
+      draw();
+    } catch (e) { box.innerHTML = errorBox(e); }
+  }
+
+  function totals(res) {
+    const p = party(), f = res.flight, h = res.hotel;
+    const c = X.cities.find(x => x.id === res.city.id) || res.city;
+    const fl = f ? groupPrice(f, p, false) : null;
+    const ht = h ? (h.group_price ? h.night * res.nights : h.night * res.nights * (h.rooms || 1)) : 0;
+    const daily = dailyCost(c.country) || 0, sp = daily * res.nights * p.total;
+    return { p, c, fl: fl ? fl.total : 0, flEst: fl ? fl.estimated : false, ht, daily, sp, total: (fl ? fl.total : 0) + ht + sp };
+  }
+
+  function draw() {
+    const box = $("#r-res"), res = R.res; if (!box || !res) return;
+    if (res.error === "no_dest") { box.innerHTML = `<div class="panel empty"><b>${tx("ما لقيت وجهة تناسب طلبك")}</b>${tx("جرّب شهر ثاني أو ميزانية أكبر، أو اكتب الوجهة.")}</div>`; return; }
+    const r = S.prefs.ready, f = res.flight, h = res.hotel, a = res.arrival, t = totals(res), { p, c } = t;
+    const v = visaOf(c.country), budget = r.budget;
+    const stops = n => n == null ? "" : n === 0 ? tx("مباشر") : P(n, "stop");
+    const flightLink = f ? (f.link || gFlights(res.origin, c.iata, res.depart, res.return)) : gFlights(res.origin, c.iata, res.depart, res.return);
+    const hotelLink = h ? (h.link || gHotels(h.name, c.en)) : gHotels("hotels", c.en);
+    const fit = budget ? budget - t.total : null;
+    const name = L(c);
+    box.innerHTML = `<article class="panel ready">
+      ${h && h.image ? `<div class="ready-cover"><img src="${esc(h.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>` : ""}
+      <header class="ready-head">
+        ${res.auto_city ? `<span class="eyebrow">${tx("اخترتها لك: أنسب وجهة لطلبك هالشهر")}</span>` : ""}
+        <h2>${esc(name)}</h2>
+        <div class="muted">${esc(fmtDayLong(res.depart))} – ${esc(fmtDayLong(res.return))} · ${P(res.nights, "night")} · ${esc(partyLabel(p))}</div>
+      </header>
+      <ol class="ready-steps">
+        <li class="rs"><span class="rs-ic">${ICON.plane}</span><div class="rs-body">
+          <div class="rs-top"><b>${tx("الطيران")}</b><b class="num">${f ? sar(t.fl) : "—"}</b></div>
+          ${f ? `<div>${esc(f.airline_name || airline(f.airline))}${f.flight_number ? ` · <span class="num">${esc((f.airline || "") + f.flight_number)}</span>` : ""} · ${esc(stops(f.transfers))}</div>
+            <div class="small muted">${tx("الذهاب")} ${esc(fmtDay(res.depart))}${hhmm(f.departure_at) ? ` ${esc(hhmm(f.departure_at))}` : ""}${hhmm(f.arrival_at) ? ` ← ${tx("توصل")} ${esc(hhmm(f.arrival_at))}` : ""}${f.duration ? ` (${esc(dur(f.duration))})` : ""} · ${tx("العودة")} ${esc(fmtDay(res.return))}</div>
+            <div class="small muted">${p.total > 1 ? tx("السعر لكل المسافرين") + (t.flEst ? tx(" (تقديري)") : "") : tx("السعر للشخص")}${(res.note || []).includes("flight_estimate") ? tx(" · سعر من التقويم، تأكد منه عند الحجز") : ""}</div>`
+            : `<div class="small muted">${tx("ما لقيت سعر لهالتاريخ. افتح البحث وشوف الأسعار المباشرة.")}</div>`}
+          <a class="btn btn-primary btn-sm" href="${esc(flightLink)}" target="_blank" rel="noopener">${tx("احجز الطيران")} ${ICON.out}</a></div></li>
+        <li class="rs"><span class="rs-ic">${ICON.route}</span><div class="rs-body">
+          <div class="rs-top"><b>${tx("من المطار للفندق")}</b></div>
+          ${a ? `<div>${esc(placeName(a.airport))} ← ${esc(h ? h.name : tx("الفندق"))}: ${tx("حوالي")} <b class="num">${a.km}</b> ${tx("كم")} · ${tx("تقريباً")} ${esc(dur(a.minutes))} ${tx("بالسيارة")}</div>` : ""}
+          <div class="small muted">${tx("حجز السواق من دروب مباشرة قريباً. للحين تقدر تاخذ تاكسي المطار الرسمي أو أوبر.")}</div>
+          ${a ? `<a class="btn btn-ghost btn-sm" href="${esc(a.maps)}" target="_blank" rel="noopener">${ICON.map} ${tx("الطريق في قوقل ماب")}</a>` : ""}</div></li>
+        <li class="rs"><span class="rs-ic">${ICON.bed}</span><div class="rs-body">
+          <div class="rs-top"><b>${tx("الفندق")}</b><b class="num">${h ? sar(t.ht) : "—"}</b></div>
+          ${h ? `<div><b>${esc(h.name)}</b>${h.rating ? ` · <span class="num">${Number(h.rating).toFixed(1)}</span>★` : ""}${h.reviews ? ` <span class="small muted">(${P(h.reviews, "review")})</span>` : ""}</div>
+            <div class="small muted">${sar(h.night)} ${tx("لليلة")}${h.group_price ? tx(" لكل الأشخاص") : h.rooms > 1 ? " × " + P(h.rooms, "room") : ""}${h.km != null && h.lm ? ` · ${h.km < 1 ? Math.round(h.km * 1000) + tx(" م") : h.km + tx(" كم")} ${tx("عن")} ${esc(L(h.lm))}` : ""}${h.site ? ` · ${tx("أرخص موقع")}: ${esc(h.site)}` : ""}</div>
+            ${h.list_night && h.night > h.list_night * 1.1 ? `<div class="small muted">${tx("تأكدت من السعر الفعلي لعددكم (قائمة قوقل كانت تقول")} ${sar(h.list_night)}).</div>` : ""}
+            <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" href="${esc(hotelLink)}" target="_blank" rel="noopener">${tx("احجز الفندق")} ${ICON.out}</a>
+              <a class="btn btn-ghost btn-sm" href="${esc(gMaps(h.name, c.en))}" target="_blank" rel="noopener">${ICON.map} ${tx("مكانه")}</a></div>`
+            : `<div class="small muted">${tx("ما لقيت فندق بأسعار لهالتواريخ.")}</div><a class="btn btn-ghost btn-sm" href="#hotels">${tx("دوّر في الفنادق")}</a>`}</div></li>
+        <li class="rs"><span class="rs-ic">${ICON.wallet}</span><div class="rs-body">
+          <div class="rs-top"><b>${tx("المصروف هناك")}</b><b class="num">${t.daily ? sar(t.sp) : "—"}</b></div>
+          <div class="small muted">${t.daily ? `${tx("تقريباً")} ${sar(t.daily)} ${tx("للشخص باليوم: أكل ومواصلات وجولات")}` : tx("ما عندنا تقدير للمصروف في هالبلد.")}</div></div></li>
+        <li class="rs"><span class="rs-ic">${ICON.pass}</span><div class="rs-body">
+          <div class="rs-top"><b>${tx("قبل ما تسافر")}</b></div>
+          <div class="chip-set">${v ? `<span class="chip ${esc(v.cls)}">${esc(v.label)}${v.sure ? "" : tx(" (تأكد)")}</span>` : ""}<span class="chip">${tx("شريحة eSIM للبلد")}</span><span class="chip">${tx("تأمين سفر")}</span></div>
+          <button type="button" class="btn btn-ghost btn-sm" data-place="${esc(c.id)}" data-date="${esc(res.depart)}">${tx("الصلاة والمساجد والمطاعم الحلال")}</button></div></li>
+      </ol>
+      <footer class="ready-total">
+        <div><span class="small muted">${tx("المجموع كامل")}</span><div class="price-big">${sar(t.total)}</div><span class="small muted">${p.total > 1 ? `${sar(t.total / p.total)} ${tx("للشخص")}` : ""}</span></div>
+        ${fit == null ? "" : fit >= 0 ? `<span class="badge cheap">${tx("داخل ميزانيتك")} · ${tx("يبقى لك")} ${sar(fit)}</span>`
+          : `<span class="badge warn">${tx("فوق ميزانيتك بـ")} ${sar(-fit)}</span>`}
+      </footer>
+      <div class="row ready-actions">
+        <button type="button" class="btn btn-primary" id="r-save">${ICON.scroll} ${tx("احفظها في رحلاتي")}</button>
+        <a class="btn btn-ghost" href="${esc(waLink(shareText(res, t)))}" target="_blank" rel="noopener">${ICON.share} ${tx("أرسلها بالواتساب")}</a>
+        ${STYLES.filter(([k]) => k !== res.style).map(([k, l]) => `<button type="button" class="btn btn-ghost" data-rstyle="${k}">${tx("أبيها")} ${esc(l)}</button>`).join("")}
+      </div>
+      <p class="small muted" style="margin:0">${res.demo ? tx("أسعار تجريبية. ") : ""}${tx("الأسعار وقت البحث وتتغير. تأكد منها في صفحة الحجز. المصروف تقديري.")}</p>
+    </article>`;
+    $("#r-save", box).addEventListener("click", () => saveTrip(res, t));
+    $$("[data-rstyle]", box).forEach(b => b.addEventListener("click", () => {
+      S.prefs.ready.style = b.dataset.rstyle; save("prefs");
+      $$('[data-seg="rstyle"] button').forEach(x => x.setAttribute("aria-pressed", x.dataset.v === b.dataset.rstyle)); run();
+    }));
+  }
+
+  function shareText(res, t) {
+    const c = t.c, f = res.flight, h = res.hotel;
+    return [`${tx("رحلتي من دروب")} 🐪`, `${L(c)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)} (${P(res.nights, "night")})`,
+      f ? `✈️ ${f.airline_name || airline(f.airline)}: ${sar(t.fl)}` : "", h ? `🏨 ${h.name}: ${sar(t.ht)}` : "",
+      t.daily ? `💳 ${tx("المصروف")}: ${sar(t.sp)}` : "", `${tx("المجموع")}: ${sar(t.total)}`].filter(Boolean).join("\n");
+  }
+
+  async function saveTrip(res, t) {
+    const c = t.c, f = res.flight, h = res.hotel;
+    const items = [];
+    if (f) items.push({ type: "flight", title: `${placeName(res.origin)} – ${L(c)}`, sub: `${f.airline_name || airline(f.airline)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`, price: t.fl, link: f.link || gFlights(res.origin, c.iata, res.depart, res.return), date: res.depart });
+    if (h) items.push({ type: "hotel", title: h.name, sub: `${L(c)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`, price: t.ht, link: h.link || gMaps(h.name, c.en), date: res.depart, city: c.id });
+    if (res.arrival) items.push({ type: "note", title: tx("من المطار للفندق"), sub: `${tx("حوالي")} ${res.arrival.km} ${tx("كم")} · ${dur(res.arrival.minutes)}`, link: res.arrival.maps, date: res.depart });
+    const trip = { id: uid(), name: `${tx("رحلة")} ${L(c)} · ${fmtMonth(res.depart.slice(0, 7))}`, created: Date.now(),
+      items: items.map(i => Object.assign({ id: uid(), added: Date.now() }, i)), members: party().names, expenses: [] };
+    S.trips = (S.trips || []).concat([trip]);
+    await save("trips");
+    toast(tx("انحفظت في رحلاتي ✓"), "good");
+  }
+})();
