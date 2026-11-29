@@ -1191,5 +1191,13 @@ window.DUROOB_EN = {
 "الرحلات «من": "Trips “from",
 "» أرخص من مطارك، بس تحتاج توصل لها: تبعد عنك حوالي": "” are cheaper than your airport, but you need to get there: about",
 "كم بالسيارة، وما حسبنا مشوارها.": "km by car, not included in the price.",
-"«تقريبي» يعني لقينا سعر الطيران لنفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز.": "“Approx.” means the flight fare is for this place on nearby dates, not exactly yours. Check it when booking."
+"«تقريبي» يعني لقينا سعر الطيران لنفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز.": "“Approx.” means the flight fare is for this place on nearby dates, not exactly yours. Check it when booking.",
+"أرخص من": "Cheaper than",
+"بـ": "by",
+"ما لقينا رحلة من": "No flight found from",
+"بهالتواريخ": "on these dates",
+"تبعد عنك حوالي": "about",
+"كم بالسيارة": "km by car from you",
+"من مطارك بس": "Only from your airport",
+"أو من أقرب مطار كبير": "Or from the nearest big airport"
 };

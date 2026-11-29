@@ -1322,7 +1322,13 @@ def api_ready(q, body):
     month = q.get("month") or (q.get("depart") or "")[:7] or months_ahead(2)[1]
     direct = q.get("direct") == "1"  # «طيران مباشر بس»
     near = q.get("near") == "1"      # «أبي فندق قريب»: within walking reach of the city's main landmark
+    alt = budget_hub(o) if q.get("alt") == "1" else None  # from Qassim, also look at Riyadh's flights
+    origins = [o] + ([alt["code"]] if alt else [])
     note = []
+
+    def each_origin(fn):  # run fn(origin) for home and the nearby big airport at the same time
+        with ThreadPoolExecutor(len(origins)) as ex:
+            return list(zip(origins, ex.map(fn, origins)))
 
     # 1. destination: the one asked for, or the best value from home that month
     c = CITIES.get(q.get("city") or "")
@@ -1332,7 +1338,12 @@ def api_ready(q, body):
         for x in CITIES.values():
             if x.get("iata") and x["country"] != "SA" and x["iata"] not in by_iata:
                 by_iata[x["iata"]] = x
-        tickets, _ = _anywhere(cfg, o, month, False)
+        best_fare = {}
+        for frm, (found, _) in each_origin(lambda frm: _anywhere(cfg, frm, month, False)):
+            for t in found:
+                if t["destination"] not in best_fare or t["price"] < best_fare[t["destination"]]["price"]:
+                    best_fare[t["destination"]] = t
+        tickets = sorted(best_fare.values(), key=lambda t: t["price"])
         picks = [t for t in tickets if t["destination"] in by_iata]
         budget = float(q.get("budget") or 0)
         if budget:
@@ -1350,12 +1361,17 @@ def api_ready(q, body):
         dep = None
     cal_ticket = None
     if not dep:
-        try:
-            days = _cal(cfg, o, d, month, False, nights, direct)
-        except P.SourceError:
-            days = {}
+        def cal_from(frm):
+            try:
+                return _cal(cfg, frm, d, month, False, nights, direct)
+            except P.SourceError:
+                return {}
         soon = (dt.date.today() + dt.timedelta(days=3)).isoformat()
-        days = {k: v for k, v in days.items() if k >= soon}
+        days = {}
+        for frm, found in each_origin(cal_from):
+            for k, v in found.items():
+                if k >= soon and (k not in days or v["price"] < days[k]["price"]):
+                    days[k] = dict(v, **{"from": frm})
         if days:
             dep, cal_ticket = min(days.items(), key=lambda kv: kv[1]["price"])
         else:
@@ -1406,22 +1422,32 @@ def api_ready(q, body):
         pick["lm"] = lm
         return pick
 
+    def flights_from(frm):
+        try:
+            fr = api_flights_search({"origin": frm, "destination": d, "depart": dep, "return": ret, "adults": adults,
+                                     "children": children, "infants": infants, "direct": "1" if direct else ""}, None)
+            return [dict(t, **{"from": frm}) for t in fr.get("tickets") or []]
+        except P.SourceError:
+            return []
     with ThreadPoolExecutor(1) as ex:
         hotel_job = ex.submit(find_hotels)
-        try:
-            fr = api_flights_search({"origin": o, "destination": d, "depart": dep, "return": ret, "adults": adults,
-                                     "children": children, "infants": infants, "direct": "1" if direct else ""}, None)
-            tickets = fr.get("tickets") or []
-        except P.SourceError:
-            tickets = []
+        tickets = [t for _, found in each_origin(flights_from) for t in found]
         if direct:
             tickets = [t for t in tickets if not t.get("transfers")]
             if cal_ticket and cal_ticket.get("transfers"):
                 cal_ticket = None
         hotel = hotel_job.result()
-    flight = min(tickets, key=lambda t: _flight_score(t, style)) if tickets else cal_ticket
+    # Compare fares for the whole group: Google's are already for everyone, the free cache's are per person.
+    group = lambda t: t["price"] if t.get("total_price") else round(t["price"] * (adults + 0.75 * children + 0.1 * infants))
+    score = lambda t: _flight_score(dict(t, price=group(t)), style)
+    flight = min(tickets, key=score) if tickets else cal_ticket
     if flight is cal_ticket and flight:
         note.append("flight_estimate")
+    # When the trip leaves from the nearby big airport, say what flying from home would have cost (same dates, everyone).
+    home_price = None
+    if alt and flight and flight.get("from") == alt["code"]:
+        home = [t for t in tickets if t.get("from") == o]
+        home_price = group(min(home, key=score)) if home else None
 
     # 4. from the airport to the hotel
     arrival = None
@@ -1434,7 +1460,8 @@ def api_ready(q, body):
                    "maps": "https://www.google.com/maps/dir/?api=1&origin=" + urllib.parse.quote(f"{ap['lat']},{ap['lng']}")
                            + "&destination=" + urllib.parse.quote(f"{hotel['lat']},{hotel['lng']}") + "&travelmode=driving"}
     return {"city": {k: c.get(k) for k in ("id", "ar", "en", "iata", "country", "lat", "lng")}, "auto_city": auto,
-            "origin": o, "depart": dep, "return": ret, "nights": nights, "style": style,
+            "origin": o, "from": (flight or {}).get("from") or o, "alt": alt, "home_price": home_price,
+            "depart": dep, "return": ret, "nights": nights, "style": style,
             "flight": flight, "hotel": hotel, "arrival": arrival, "note": note}
 
 

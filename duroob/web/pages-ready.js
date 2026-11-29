@@ -71,7 +71,7 @@
     if (R.res && R.key === key) draw(); else run();
   });
 
-  const keyOf = r => JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, !!r.direct, !!r.near, S.prefs.people]);
+  const keyOf = r => JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, !!r.direct, !!r.near, r.alt !== false, S.prefs.people]);
   async function run(tweak) {
     const r = S.prefs.ready, p = party(), box = $("#r-res"); if (!box) return;
     R.key = keyOf(r);
@@ -79,7 +79,8 @@
     try {
       R.res = await withLoad(tx("دروب يرتّب رحلتك: الطيران، والفندق، والوصول…"), () => api("ready", {
         origin: r.o, city: r.city || "", month: r.month, depart: r.date || "", nights: r.nights, adults: p.adults,
-        children: p.childAges.join(","), budget: r.budget || "", style: r.style || "best", direct: r.direct ? "1" : "", near: r.near ? "1" : "" }));
+        children: p.childAges.join(","), budget: r.budget || "", style: r.style || "best", direct: r.direct ? "1" : "", near: r.near ? "1" : "",
+        alt: r.alt === false ? "" : "1" }));
       if (!R.res.demo && R.res.error !== "no_dest") D.hit(tweak ? "tweak" : "ready");
       draw();
     } catch (e) { box.innerHTML = errorBox(e); }
@@ -124,13 +125,16 @@
     if (/(بدون|بلا)\s*(الاطفال|اطفال|العيال|عيال|البزران)/.test(t)) { setParty(null, 0); done.push(partyLabel(party())); }
     else if (kidsM && DX.numIn(kidsM[1])) { setParty(null, DX.numIn(kidsM[1])); done.push(partyLabel(party())); }
     else if (/(طفلين|ولدين|بنتين|ولد وبنت)/.test(t)) { setParty(null, 2); done.push(partyLabel(party())); }
+    // which airport: only mine, or also the nearest big one
+    if (/(بس|فقط)\s*من\s*مطاري|من\s*مطاري\s*(بس|فقط)|مطاري بس|only (from )?my airport/.test(t)) { if (r.alt !== false) { r.alt = false; done.push(tx("من مطارك بس")); } }
+    else if (/(اقرب|اي)\s*مطار\s*(كبير|قريب)|nearest (big )?airport/.test(t)) { if (r.alt === false) { r.alt = true; done.push(tx("أو من أقرب مطار كبير")); } }
     // flight: direct or not
     if (/(مو لازم|مب لازم|عادي)\s*مباشر|عادي\s*(توقف|ترانزيت)/.test(t)) { if (r.direct) { r.direct = false; done.push(tx("الطيران مع توقف عادي")); } }
     else if (/مباشر|بدون (توقف|ترانزيت)|direct|non ?stop/.test(t)) { r.direct = true; done.push(tx("طيران مباشر بس")); }
     // hotel: closer, nicer, cheaper
     const lm = c && c.landmarks && c.landmarks[0];
     if (/(مو لازم|عادي)\s*(قريب|بعيد)|بعيد عادي/.test(t)) { if (r.near) { r.near = false; done.push(tx("الفندق مو لازم قريب")); } }
-    else if (/(قريب|اقرب|بالوسط|وسط البلد|بالنص|close|closer|central)/.test(t)) { r.near = true; done.push(tx("فندق قريب من") + " " + (lm ? L(lm) : tx("وسط المدينة"))); }
+    else if (!/مطار|airport/.test(t) && /(قريب|اقرب|بالوسط|وسط البلد|بالنص|close|closer|central)/.test(t)) { r.near = true; done.push(tx("فندق قريب من") + " " + (lm ? L(lm) : tx("وسط المدينة"))); }
     const cheaper = t.match(/ارخص\s*(ب\s*)?(\d[\d,.]*\s*(الف|الاف|k)?|الفين|الف)/);
     if (cheaper && total) { const cut = I18N.toSAR(amountIn(cheaper[0].replace(/^ارخص\s*/, "")) || 0); if (cut) { r.budget = Math.max(500, Math.round(total - cut)); r.style = "cheap"; done.push(`${tx("بحدود")} ${sar(r.budget)}`); } }
     else if (/(ارخص|الارخص|رخيص|وفر|cheap)/.test(t)) { r.style = "cheap"; done.push(tx("الأرخص")); }
@@ -195,7 +199,12 @@
     const r = S.prefs.ready, f = res.flight, h = res.hotel, a = res.arrival, t = totals(res), { p, c } = t;
     const v = visaOf(c.country), budget = r.budget;
     const stops = n => n == null ? "" : n === 0 ? tx("مباشر") : P(n, "stop");
-    const flightLink = f ? (f.link || gFlights(res.origin, c.iata, res.depart, res.return)) : gFlights(res.origin, c.iata, res.depart, res.return);
+    const from = res.from || res.origin;
+    const flightLink = f ? (f.link || gFlights(from, c.iata, res.depart, res.return)) : gFlights(from, c.iata, res.depart, res.return);
+    // Leaving from the nearby big airport (Qassim -> Riyadh): say so, how far it is, and what it saves.
+    const altLine = res.alt && from !== res.origin ? `<div class="small"><span class="tag">✈ ${tx("من")} ${esc(placeName(from))}</span>
+      ${res.home_price ? `${tx("أرخص من")} ${esc(placeName(res.origin))} ${tx("بـ")} <b>${sar(Math.max(0, res.home_price - t.fl))}</b>` : `${tx("ما لقينا رحلة من")} ${esc(placeName(res.origin))} ${tx("بهالتواريخ")}`}
+      · ${tx("تبعد عنك حوالي")} ${res.alt.km} ${tx("كم بالسيارة")}</div>` : "";
     const hotelLink = h ? (h.link || gHotels(h.name, c.en)) : gHotels("hotels", c.en);
     const fit = budget ? budget - t.total : null;
     const name = L(c);
@@ -213,6 +222,7 @@
             <div class="small muted">${tx("الذهاب")} ${esc(fmtDay(res.depart))}${hhmm(f.departure_at) ? ` ${esc(hhmm(f.departure_at))}` : ""}${hhmm(f.arrival_at) ? ` ← ${tx("توصل")} ${esc(hhmm(f.arrival_at))}` : ""}${f.duration ? ` (${esc(dur(f.duration))})` : ""} · ${tx("العودة")} ${esc(fmtDay(res.return))}</div>
             <div class="small muted">${p.total > 1 ? tx("السعر لكل المسافرين") + (t.flEst ? tx(" (تقديري)") : "") : tx("السعر للشخص")}${(res.note || []).includes("flight_estimate") ? tx(" · سعر من التقويم، تأكد منه عند الحجز") : ""}</div>`
             : `<div class="small muted">${tx("ما لقيت سعر لهالتاريخ. افتح البحث وشوف الأسعار المباشرة.")}</div>`}
+          ${altLine}
           <a class="btn btn-primary btn-sm" data-book href="${esc(flightLink)}" target="_blank" rel="noopener">${tx("احجز الطيران")} ${ICON.out}</a></div></li>
         <li class="rs"><span class="rs-ic">${ICON.route}</span><div class="rs-body">
           <div class="rs-top"><b>${tx("من المطار للفندق")}</b></div>
@@ -260,13 +270,13 @@
   }
 
   // «رحلتك تحت عيني»: watch the whole trip (flight + hotel) and alert when it drops.
-  const watchId = res => `w:trip:${res.origin}:${res.city.id}:${res.depart}:${res.return}`;
+  const watchId = res => `w:trip:${res.from || res.origin}:${res.city.id}:${res.depart}:${res.return}`;
   async function watchTrip(res, t) {
     const c = t.c, f = res.flight, h = res.hotel, p = t.p;
     if (!f || !h) { toast(tx("نحتاج طيران وفندق عشان نراقب الرحلة كاملة.")); return false; }
     await D.addWatch({ id: watchId(res), kind: "trip", label: `${tx("رحلة")} ${L(c)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`,
       last: t.fl + t.ht, checked: Math.floor(Date.now() / 1000),
-      params: { key: `${res.origin}-${c.iata}-${res.depart}-${res.return}`, origin: res.origin, destination: c.iata, depart: res.depart, return: res.return,
+      params: { key: `${res.from || res.origin}-${c.iata}-${res.depart}-${res.return}`, origin: res.from || res.origin, destination: c.iata, depart: res.depart, return: res.return,
         adults: p.adults, children: p.childAges.join(","), direct: f.transfers === 0 ? "1" : "",
         token: h.group_price ? h.token || "" : "", query: `${h.name} ${c.en}`, hotel_id: h.group_price ? "" : h.id, per_room: h.per_room || "", rooms: h.rooms || 1 } });
   }
@@ -281,7 +291,8 @@
   async function saveTrip(res, t) {
     const c = t.c, f = res.flight, h = res.hotel;
     const items = [];
-    if (f) items.push({ type: "flight", title: `${placeName(res.origin)} – ${L(c)}`, sub: `${f.airline_name || airline(f.airline)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`, price: t.fl, link: f.link || gFlights(res.origin, c.iata, res.depart, res.return), date: res.depart });
+    const from = res.from || res.origin;
+    if (f) items.push({ type: "flight", title: `${placeName(from)} – ${L(c)}`, sub: `${f.airline_name || airline(f.airline)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`, price: t.fl, link: f.link || gFlights(from, c.iata, res.depart, res.return), date: res.depart });
     if (h) items.push({ type: "hotel", title: h.name, sub: `${L(c)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`, price: t.ht, link: h.link || gMaps(h.name, c.en), date: res.depart, city: c.id });
     if (res.arrival) items.push({ type: "note", title: tx("من المطار للفندق"), sub: `${tx("حوالي")} ${res.arrival.km} ${tx("كم")} · ${dur(res.arrival.minutes)}`, link: res.arrival.maps, date: res.depart });
     const trip = { id: uid(), name: `${tx("رحلة")} ${L(c)} · ${fmtMonth(res.depart.slice(0, 7))}`, created: Date.now(),
