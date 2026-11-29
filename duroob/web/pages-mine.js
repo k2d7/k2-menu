@@ -291,6 +291,8 @@
           <div class="field"><label for="s-home">${tx("مدينتك (مطار الإقلاع المعتاد)")}</label><select class="input" id="s-home">${META.homeAirports.map(a => `<option value="${a.code}" ${a.code === (st.home || "RUH") ? "selected" : ""}>${a.name} (${a.code})</option>`).join("")}</select></div>
           <div class="field"><span class="lbl">${tx("المظهر")}</span>${seg("theme", [["", tx("حسب الجهاز")], ["light", tx("نهار")], ["dark", tx("ليل")]], S.prefs.theme || "")}</div></div>
         <p class="small muted" style="margin:0">${I18N.FX_LIVE ? tx("أسعار الصرف تتحدث من الإنترنت مرتين باليوم.") : tx("أسعار صرف تقريبية (ما قدرنا نحدّثها الحين).")}</p></section>
+      ${X.mode === "live" && (!X.web || D.ownerKey()) ? `<section class="panel panel-pad" style="display:grid;gap:12px" id="s-stats"><h2 class="sec" style="margin:0">${tx("عدّاد دروب")} <span class="small muted" style="font-weight:500">${tx("(تشوفه أنت بس)")}</span></h2>
+        <div class="small muted">${tx("نجيب الأرقام…")}</div></section>` : ""}
       ${X.web ? `<section class="panel panel-pad" style="display:grid;gap:10px"><h2 class="sec" style="margin:0">${tx("أرسل دروب لأهلك")}</h2>
         <p class="small muted" style="margin:0">${D.webKeys().tp || D.webKeys().serp ? tx("الرابط فيه مفاتيحك، فأول ما يفتحونه يشتغل معهم بأسعار حقيقية بدون ما يحطون شي. أرسله لأهلك بس، لأن بحوثهم تنحسب من رصيدك.") : tx("أرسل لهم رابط دروب. وإذا حطيت مفاتيحك تحت، الرابط يوصلهم جاهز بالمفاتيح.")}</p>
         <div class="row"><a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="${esc(waLink(tx("هذا دروب، يدوّر لك أرخص طيران وفنادق 🐪") + "\n" + D.familyLink() + "\n" + tx("افتحه من سفاري وثبّته على الشاشة الرئيسية.")))}">${ICON.share} ${tx("أرسل بالواتساب")}</a>
@@ -338,6 +340,19 @@
       <section class="panel panel-pad" style="display:grid;gap:10px"><h2 class="sec">${tx("المجموعات المحفوظة")}</h2>
         <div class="chip-set">${(S.groups || []).map((g, i) => `<span class="chip">${esc(g.name)} · ${esc(partyLabel(party(g.people)))} <button type="button" class="icon-btn" style="width:24px;height:24px" data-gdel="${i}" aria-label="${tx("حذف")}">✕</button></span>`).join("") || tx('<span class="small muted">تحفظ المجموعات من زر «المسافرون» في أي بحث.</span>')}</div></section></div></details>`;
     const again = () => D.go("#setup");
+    // Usage counter (owner only): people, trips arranged, «احجز» and «راقبها» clicks.
+    if ($("#s-stats")) api("stats").then(s => {
+      const box = $("#s-stats"); if (!box) return;
+      const tile = (n, label, wk) => `<div><div class="lbl">${label}</div><b class="num" style="font-size:24px">${Number(n).toLocaleString("en-US")}</b><div class="small muted">${wk}</div></div>`;
+      const store = { gist: tx("محفوظ في GitHub، ما ينمسح."), local: tx("محسوب على هالجهاز بس."),
+        temp: `<span class="warn-text">${tx("مؤقت: ينمسح لما Render يعيد التشغيل. حط STATS_TOKEN في Render عشان ينحفظ.")}</span>` }[s.store] || "";
+      box.innerHTML = `<h2 class="sec" style="margin:0">${tx("عدّاد دروب")} <span class="small muted" style="font-weight:500">${tx("(تشوفه أنت بس)")}</span></h2>
+        <div class="kv">${tile(s.users, tx("مستخدمين"), `${tx("جدد هالأسبوع")}: ${s.users_new_7} · ${tx("نشطين")}: ${s.users_active_7}`)}
+          ${tile(s.ready, tx("رحلات رتّبها"), `${tx("آخر ٧ أيام")}: ${s.ready_7}`)}
+          ${tile(s.book, tx("ضغطات «احجز»"), `${tx("آخر ٧ أيام")}: ${s.book_7}`)}
+          ${tile(s.watch, tx("ضغطات «راقبها»"), `${tx("آخر ٧ أيام")}: ${s.watch_7}`)}</div>
+        <p class="small muted" style="margin:0">${tx("من يوم")} ${esc(fmtDay(s.since))} · ${tx("بدون أسماء أو أرقام أو أماكن: كل جهاز له رقم عشوائي بس.")} ${store}${s.ok ? "" : ` <span class="warn-text">${tx("ما قدرنا نوصل GitHub، بنحاول مرة ثانية.")}</span>`}</p>`;
+    }).catch(e => { const box = $("#s-stats"); if (box) box.querySelector("div").textContent = e.code === "owner" ? tx("رابط صاحب دروب غلط أو مو مفعّل في Render.") : e.message; });
     // Google searches left this month (reading it is free)
     if (st.has_serp && X.mode === "live") api("serp/usage").then(u => {
       const el = $("#s-quota"); if (!el || !u.has || u.left == null) return;

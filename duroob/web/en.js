@@ -1127,5 +1127,22 @@ window.DUROOB_EN = {
 "تراقبها ✓": "Watching ✓",
 "نحتاج طيران وفندق عشان نراقب الرحلة كاملة.": "We need a flight and a hotel to watch the whole trip.",
 "طيران · شهر كامل": "Flights · whole month",
-"الطيران والفندق لكل المسافرين · نفحصها مرة باليوم": "Flight and hotel for all travelers · checked once a day"
+"الطيران والفندق لكل المسافرين · نفحصها مرة باليوم": "Flight and hotel for all travelers · checked once a day",
+"عدّاد دروب": "Duroob counter",
+"(تشوفه أنت بس)": "(only you see this)",
+"نجيب الأرقام…": "Loading the numbers…",
+"محفوظ في GitHub، ما ينمسح.": "Saved in GitHub, it won't be wiped.",
+"محسوب على هالجهاز بس.": "Counted on this computer only.",
+"مؤقت: ينمسح لما Render يعيد التشغيل. حط STATS_TOKEN في Render عشان ينحفظ.": "Temporary: wiped when Render restarts. Add STATS_TOKEN in Render to keep it.",
+"مستخدمين": "Users",
+"جدد هالأسبوع": "New this week",
+"نشطين": "Active",
+"رحلات رتّبها": "Trips arranged",
+"آخر ٧ أيام": "Last 7 days",
+"ضغطات «احجز»": "“Book” clicks",
+"ضغطات «راقبها»": "“Watch it” clicks",
+"من يوم": "Since",
+"بدون أسماء أو أرقام أو أماكن: كل جهاز له رقم عشوائي بس.": "No names, numbers or locations: each device is just a random id.",
+"ما قدرنا نوصل GitHub، بنحاول مرة ثانية.": "Couldn't reach GitHub, trying again.",
+"رابط صاحب دروب غلط أو مو مفعّل في Render.": "The owner link is wrong or not set up in Render."
 };

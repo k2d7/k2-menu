@@ -72,6 +72,12 @@
       } catch (e) { /* broken link: carry on without keys */ }
       history.replaceState(null, "", location.pathname + "#home");
     }
+    // Owner link: "#owner=..." unlocks the usage counter in this browser's settings.
+    if (X.web && location.hash.startsWith("#owner=")) {
+      const k = decodeURIComponent(location.hash.slice(7)).trim();
+      if (k) I18N.store.set("owner", k);
+      history.replaceState(null, "", location.pathname + "#setup");
+    }
     const load = async (f, def) => { try { return await (await fetch("data/" + f)).json(); } catch (e) { return def; } };
     [X.cities, X.climate, X.airports] = await Promise.all([load("cities.json", []), load("climate.json", {}), load("airports.json", {})]);
     load("names.json", {}).then(n => { X.names = n || {}; });
@@ -94,6 +100,7 @@
     if (X.joined) toast(tx("أهلاً بك في دروب! جاهز بأسعار حقيقية ✓"), "good");
     if (X.mode === "live" && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     if (X.mode === "live") {
+      if (I18N.store.get("seen") !== today()) { I18N.store.set("seen", today()); hit("open"); }
       setInterval(() => fetch("api/ping").catch(() => {}), 20000);
       setTimeout(() => autoCheckWatches(false), 4000);
       setInterval(() => autoCheckWatches(false), 3 * 3600 * 1000);
@@ -113,12 +120,25 @@
     if (!k.tp && !k.serp) return base;
     return base + "#k=" + btoa(JSON.stringify({ tp: k.tp, serp: k.serp })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
+  // Usage counter: a random id for this browser (not tied to anyone) plus the event name. Nothing else is sent.
+  function anonId() {
+    let v = I18N.store.get("anon");
+    if (!/^[a-z0-9]{8,32}$/.test(v || "")) { v = uid() + uid(); I18N.store.set("anon", v); }
+    return v;
+  }
+  function hit(e) {
+    if (X.mode !== "live") return;
+    fetch("api/stats/hit", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Duroob": "1" }, body: JSON.stringify({ e, u: anonId() }) }).catch(() => {});
+  }
+  document.addEventListener("click", e => { if (e.target.closest("a[data-book]")) hit("book"); });
+  const ownerKey = () => I18N.store.get("owner", "");
   async function api(path, params, body) {
     const sp = Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, String(v)]));
     if (X.mode === "demo") return window.DuroobDemo.call(path, sp, body);
     const q = Object.keys(sp).length ? "?" + new URLSearchParams(sp).toString() : "";
     const headers = {};
     if (X.web) { const k = webKeys(); if (k.tp) headers["X-TP-Token"] = k.tp; if (k.serp) headers["X-Serp-Key"] = k.serp; }
+    if (X.web && path === "stats" && ownerKey()) headers["X-Owner-Key"] = ownerKey();
     const opt = body !== undefined ? { method: "POST", headers: Object.assign(headers, { "Content-Type": "application/json", "X-Duroob": "1" }), body: JSON.stringify(body) } : { headers };
     const r = await fetch("api/" + path + q, opt);
     const data = await r.json().catch(() => ({ error: tx("رد غير مفهوم من البرنامج") }));
@@ -564,7 +584,7 @@
     waLink, hero, party, partyLabel, partyParams, travelersField, bindTravelers, placeField, bindPlace, codeOf, placeName, cityByIata, countryOfCode,
     cityField, bindCity, climateOf, feel, visaOf, visaCheckLink, dailyCost, infoStrip, seasons, seasonsOn, baggage, applySeasons, applyTheme, levelOf,
     monthCalendar, yearCalendar, legend, bindCalNav, isFav, toggleFav, addWatch, remember, autoCheckWatches, addToTrip, gFlights, gMaps, gHotels, otaLink,
-    VERDICT, sparkline, historyView, groupPrice, perGroup, go, HM, HD, actionsDrawer, more, setAutoRun, takeAutoRun, placeDrawer, showCard, webKeys, setWebKey, familyLink,
+    VERDICT, sparkline, historyView, groupPrice, perGroup, go, HM, HD, actionsDrawer, more, setAutoRun, takeAutoRun, placeDrawer, showCard, webKeys, setWebKey, familyLink, hit, ownerKey,
     page(name, fn) { PAGES[name] = fn; },
     onLeave(fn) { cleanup.push(fn); },
     start() { boot().catch(e => { $("#view").innerHTML = errorBox(e); }); }

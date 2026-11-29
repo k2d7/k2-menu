@@ -16,3 +16,7 @@ services:
         sync: false
       - key: TP_MARKER         # optional: Travelpayouts partner marker
         sync: false
+      - key: OWNER_KEY         # secret word: open the site once with #owner=<it> to see the usage counter
+        sync: false
+      - key: STATS_TOKEN       # GitHub token with only "Gists" access: keeps the usage counter across restarts
+        sync: false

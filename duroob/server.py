@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import hashlib
+import hmac
 import json
 import mimetypes
 import os
 import re
+import signal
 import socket
 import sqlite3
 import statistics
@@ -1340,8 +1343,139 @@ def api_serp_usage(q, body):
     return dict(P.serp_account(cfg["serp_key"]), has=True)
 
 
+# ---------------------------------------------------------------- usage counter (anonymous)
+# Counts people (a random id each browser makes, hashed again here) and a few clicks. No names, IPs or trips.
+# Desktop: saved in DATA/stats.json. Website: Render's free disk is wiped on restart, so with STATS_TOKEN
+# (a GitHub token that can only touch gists) the counts live in one secret gist; without it they're temporary.
+STATS_EVENTS = ("ready", "book", "watch")
+STATS_FILE = os.path.join(DATA, "stats.json")
+STATS_TOKEN = os.environ.get("STATS_TOKEN", "").strip()
+OWNER_KEY = os.environ.get("OWNER_KEY", "").strip()
+GH_API = os.environ.get("STATS_API", "https://api.github.com").rstrip("/")
+GIST_FILE = "duroob-stats.json"
+UID_RE = re.compile(r"^[a-z0-9]{8,32}$")
+_stats_lock = threading.Lock()
+_stats = {"since": dt.date.today().isoformat(), "users": {}, "totals": {}, "days": {}}
+_stats_st = {"loaded": False, "dirty": False, "gist": None, "error": ""}
+
+
+def _stats_merge(src):
+    """Add saved counts into the live ones (hits that came in before loading finished are kept)."""
+    with _stats_lock:
+        _stats["since"] = min(_stats["since"], src.get("since") or _stats["since"])
+        for h, (a, b) in (src.get("users") or {}).items():
+            cur = _stats["users"].get(h)
+            _stats["users"][h] = [min(a, cur[0]), max(b, cur[1])] if cur else [a, b]
+        for k, n in (src.get("totals") or {}).items():
+            _stats["totals"][k] = _stats["totals"].get(k, 0) + int(n)
+        for d, ev in (src.get("days") or {}).items():
+            day = _stats["days"].setdefault(d, {})
+            for k, n in ev.items():
+                day[k] = day.get(k, 0) + int(n)
+
+
+def _gh(method, path, data=None, raw=False):
+    req = urllib.request.Request(
+        path if path.startswith("http") else GH_API + path, method=method,
+        data=None if data is None else json.dumps(data).encode("utf-8"),
+        headers={"Authorization": "Bearer " + STATS_TOKEN, "Accept": "application/vnd.github+json",
+                 "User-Agent": "duroob", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        body = r.read()
+    return body.decode("utf-8") if raw else json.loads(body or b"null")
+
+
+def stats_load():
+    if not STATS_TOKEN:
+        try:
+            with open(STATS_FILE, encoding="utf-8") as f:
+                _stats_merge(json.load(f))
+        except (OSError, ValueError):
+            pass
+        _stats_st["loaded"] = True
+        return
+    while not _stats_st["loaded"]:
+        try:
+            gist = next((g for g in _gh("GET", "/gists?per_page=100") if GIST_FILE in (g.get("files") or {})), None)
+            if gist:
+                f = _gh("GET", "/gists/" + gist["id"])["files"][GIST_FILE]
+                text = _gh("GET", f["raw_url"], raw=True) if f.get("truncated") else f["content"]
+                _stats_merge(json.loads(text or "{}"))
+            else:
+                gist = _gh("POST", "/gists", {"description": "Duroob usage counter (anonymous)", "public": False,
+                                              "files": {GIST_FILE: {"content": "{}"}}})
+                _stats_st["dirty"] = True
+            _stats_st.update(gist=gist["id"], loaded=True, error="")
+        except Exception as e:  # GitHub down or bad token: keep counting in memory, try again
+            _stats_st["error"] = str(e)[:200]
+            time.sleep(60)
+
+
+def stats_save():
+    if not (_stats_st["loaded"] and _stats_st["dirty"]):
+        return
+    with _stats_lock:
+        _stats_st["dirty"] = False
+        cut = (dt.date.today() - dt.timedelta(days=400)).isoformat()
+        _stats["days"] = {d: v for d, v in _stats["days"].items() if d >= cut}
+        text = json.dumps(_stats, ensure_ascii=False, separators=(",", ":"))
+    try:
+        if STATS_TOKEN:
+            _gh("PATCH", "/gists/" + _stats_st["gist"], {"files": {GIST_FILE: {"content": text}}})
+        else:
+            with open(STATS_FILE + ".tmp", "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(STATS_FILE + ".tmp", STATS_FILE)
+        _stats_st["error"] = ""
+    except Exception as e:
+        _stats_st.update(dirty=True, error=str(e)[:200])
+
+
+def stats_loop():
+    stats_load()
+    while True:
+        time.sleep(120)
+        stats_save()
+
+
+def api_stats_hit(q, body):
+    e, u = str((body or {}).get("e") or ""), str((body or {}).get("u") or "")
+    if (e != "open" and e not in STATS_EVENTS) or not UID_RE.match(u):
+        raise ValueError("event")
+    h = hashlib.sha256(("duroob:" + u).encode()).hexdigest()[:16]
+    d = dt.date.today().isoformat()
+    with _stats_lock:
+        cur = _stats["users"].get(h)
+        if cur:
+            cur[1] = d
+        elif len(_stats["users"]) < 50000:
+            _stats["users"][h] = [d, d]
+        if e != "open":
+            _stats["totals"][e] = _stats["totals"].get(e, 0) + 1
+            day = _stats["days"].setdefault(d, {})
+            day[e] = day.get(e, 0) + 1
+        _stats_st["dirty"] = True
+    return {"ok": True}
+
+
+def api_stats(q, body):
+    week = (dt.date.today() - dt.timedelta(days=6)).isoformat()
+    with _stats_lock:
+        users = list(_stats["users"].values())
+        res = {"since": _stats["since"], "users": len(users),
+               "users_new_7": sum(1 for a, _ in users if a >= week), "users_active_7": sum(1 for _, b in users if b >= week)}
+        for e in STATS_EVENTS:
+            res[e] = _stats["totals"].get(e, 0)
+            res[e + "_7"] = sum(v.get(e, 0) for d, v in _stats["days"].items() if d >= week)
+    res["store"] = "gist" if STATS_TOKEN else "temp" if WEBSITE else "local"
+    res["ok"] = _stats_st["loaded"] and not _stats_st["error"]
+    return res
+
+
 ROUTES = {
     "serp/usage": api_serp_usage,
+    "stats/hit": api_stats_hit,
+    "stats": api_stats,
     "ready": api_ready,
     "settings": api_settings,
     "places": api_places,
@@ -1441,6 +1575,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(429, {"error": "طلبات كثيرة، انتظر دقيقة وجرب.", "code": "rate"})
             if WEBSITE and (name.startswith("store/") or name in WEB_BLOCKED):
                 return self._send(404, {"error": "not available on the website"})
+            if WEBSITE and name == "stats" and not (OWNER_KEY and hmac.compare_digest(
+                    self.headers.get("X-Owner-Key", "").strip().encode(), OWNER_KEY.encode())):
+                return self._send(403, {"error": "owner only", "code": "owner"})
             if name.startswith("store/"):
                 sname = name[6:]
                 if sname not in STORE_NAMES:
@@ -1500,6 +1637,7 @@ def watchdog():
             cfg = load_config()
             if cfg.get("alerts_on") and autostart_status():
                 continue  # keep watching prices in the background
+            stats_save()
             os._exit(0)
 
 
@@ -1507,6 +1645,12 @@ def main_web():
     port = int(os.environ.get("PORT", 10000))
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True
+    threading.Thread(target=stats_loop, daemon=True).start()
+
+    def bye(*_):  # Render stops a sleeping/redeployed service with SIGTERM: save the counter first
+        stats_save()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, bye)
     print(f"Duroob website on port {port}", flush=True)
     srv.serve_forever()
 
@@ -1535,11 +1679,13 @@ def main():
     if FROZEN and not BACKGROUND:
         threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=background_loop, daemon=True).start()
+    threading.Thread(target=stats_loop, daemon=True).start()
     print(f"Duroob running at {url}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    stats_save()
 
 
 if __name__ == "__main__":

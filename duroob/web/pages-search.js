@@ -294,7 +294,7 @@
         <div class="price-sub">${p.total > 1 ? `${tx("للمجموعة")}${gp.estimated ? tx(" (تقديري)") : ""} · ${sar(t.total_price ? t.price / p.total : t.price)} ${tx("للبالغ")}` : tx("للشخص")}</div>
         ${fee && !t.total_price ? `<div class="true-price" title="${tx("رسوم الشنطة تقديرية وتعدلها من الإعدادات")}">${bag ? tx("يشمل") : tx("مع الشنطة")}: ${sar(gp.withBag)}</div>` : ""}</div>
       <div class="card-actions">
-        <a class="btn btn-primary btn-sm" href="${esc(t.link || gFlights(t.origin, t.destination, dep, ret))}" target="_blank" rel="noopener">${tx("احجز")} ${ICON.out}</a>
+        <a class="btn btn-primary btn-sm" data-book href="${esc(t.link || gFlights(t.origin, t.destination, dep, ret))}" target="_blank" rel="noopener">${tx("احجز")} ${ICON.out}</a>
         <button type="button" class="btn btn-ghost btn-sm" data-fact="watch" data-i="${i}">${ICON.bell} ${tx("راقب")}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-fact="more" data-i="${i}">${tx("المزيد")} ⋯</button>
       </div></article>`;
@@ -516,7 +516,7 @@
         <section><h3 class="sec">${tx("أرخص موقع تحجز منه")}</h3><p class="small muted" style="margin:0 0 6px">${esc(fmtDay(ctx.checkin))} – ${esc(fmtDay(ctx.checkout))} · ${P(ctx.nights, "night")} · ${esc(partyLabel(ctx.party))}</p>
           <div class="tbl-wrap"><table class="rates"><thead><tr><th>${tx("الموقع")}</th><th>${tx("لليلة")}</th><th>${isG(h) ? tx("المجموع") : `${tx("المجموع (")}${P(ctx.rooms, "room")})`}</th><th></th></tr></thead><tbody>
           ${rates.map((r, i) => `<tr class="${i === 0 ? "best" : ""}"><td>${esc(r.site)}${i === 0 ? tx(' <span class="badge cheap">الأرخص</span>') : ""}</td><td class="num">${sar(r.night)}</td><td class="num">${sar(r.night * ctx.nights * mult(h, ctx))}</td>
-            <td><a class="btn ${i === 0 ? "btn-primary" : "btn-ghost"} btn-sm" href="${esc(r.link || otaLink(r.site, h, ctx))}" target="_blank" rel="noopener">${tx("احجز")} ${ICON.out}</a></td></tr>`).join("")}</tbody></table></div>
+            <td><a class="btn ${i === 0 ? "btn-primary" : "btn-ghost"} btn-sm" data-book href="${esc(r.link || otaLink(r.site, h, ctx))}" target="_blank" rel="noopener">${tx("احجز")} ${ICON.out}</a></td></tr>`).join("")}</tbody></table></div>
           ${loadingRates ? tx('<p class="small muted">نحدّث الأسعار…</p>') : ""}
           ${!loadingRates && isG(h) && !rates.length ? `<p class="small muted">${tx("قوقل ما عرض أسعار مواقع لهالفندق بعددكم وتواريخكم. افتحه في قوقل للفنادق تحت.")}</p>` : ""}
           ${h.listNight && rates[0] && rates[0].night > h.listNight * 1.1 ? `<p class="small" style="margin:6px 0 0">${tx("قوقل كان يعرض في القائمة")} <b class="num">${sar(h.listNight)}</b> ${tx("لليلة، وهذا أقل سعر عنده. السعر الفعلي لعددكم في المواقع فوق.")}</p>` : ""}

@@ -77,6 +77,7 @@
       R.res = await withLoad(tx("دروب يرتّب رحلتك: الطيران، والفندق، والوصول…"), () => api("ready", {
         origin: r.o, city: r.city || "", month: r.month, depart: r.date || "", nights: r.nights, adults: p.adults,
         children: p.childAges.join(","), budget: r.budget || "", style: r.style || "best" }));
+      if (!R.res.demo && R.res.error !== "no_dest") D.hit("ready");
       draw();
     } catch (e) { box.innerHTML = errorBox(e); }
   }
@@ -114,7 +115,7 @@
             <div class="small muted">${tx("الذهاب")} ${esc(fmtDay(res.depart))}${hhmm(f.departure_at) ? ` ${esc(hhmm(f.departure_at))}` : ""}${hhmm(f.arrival_at) ? ` ← ${tx("توصل")} ${esc(hhmm(f.arrival_at))}` : ""}${f.duration ? ` (${esc(dur(f.duration))})` : ""} · ${tx("العودة")} ${esc(fmtDay(res.return))}</div>
             <div class="small muted">${p.total > 1 ? tx("السعر لكل المسافرين") + (t.flEst ? tx(" (تقديري)") : "") : tx("السعر للشخص")}${(res.note || []).includes("flight_estimate") ? tx(" · سعر من التقويم، تأكد منه عند الحجز") : ""}</div>`
             : `<div class="small muted">${tx("ما لقيت سعر لهالتاريخ. افتح البحث وشوف الأسعار المباشرة.")}</div>`}
-          <a class="btn btn-primary btn-sm" href="${esc(flightLink)}" target="_blank" rel="noopener">${tx("احجز الطيران")} ${ICON.out}</a></div></li>
+          <a class="btn btn-primary btn-sm" data-book href="${esc(flightLink)}" target="_blank" rel="noopener">${tx("احجز الطيران")} ${ICON.out}</a></div></li>
         <li class="rs"><span class="rs-ic">${ICON.route}</span><div class="rs-body">
           <div class="rs-top"><b>${tx("من المطار للفندق")}</b></div>
           ${a ? `<div>${esc(placeName(a.airport))} ← ${esc(h ? h.name : tx("الفندق"))}: ${tx("حوالي")} <b class="num">${a.km}</b> ${tx("كم")} · ${tx("تقريباً")} ${esc(dur(a.minutes))} ${tx("بالسيارة")}</div>` : ""}
@@ -125,7 +126,7 @@
           ${h ? `<div><b>${esc(h.name)}</b>${h.rating ? ` · <span class="num">${Number(h.rating).toFixed(1)}</span>★` : ""}${h.reviews ? ` <span class="small muted">(${P(h.reviews, "review")})</span>` : ""}</div>
             <div class="small muted">${sar(h.night)} ${tx("لليلة")}${h.group_price ? tx(" لكل الأشخاص") : h.rooms > 1 ? " × " + P(h.rooms, "room") : ""}${h.km != null && h.lm ? ` · ${h.km < 1 ? Math.round(h.km * 1000) + tx(" م") : h.km + tx(" كم")} ${tx("عن")} ${esc(L(h.lm))}` : ""}${h.site ? ` · ${tx("أرخص موقع")}: ${esc(h.site)}` : ""}</div>
             ${h.list_night && h.night > h.list_night * 1.1 ? `<div class="small muted">${tx("تأكدت من السعر الفعلي لعددكم (قائمة قوقل كانت تقول")} ${sar(h.list_night)}).</div>` : ""}
-            <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" href="${esc(hotelLink)}" target="_blank" rel="noopener">${tx("احجز الفندق")} ${ICON.out}</a>
+            <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" data-book href="${esc(hotelLink)}" target="_blank" rel="noopener">${tx("احجز الفندق")} ${ICON.out}</a>
               <a class="btn btn-ghost btn-sm" href="${esc(gMaps(h.name, c.en))}" target="_blank" rel="noopener">${ICON.map} ${tx("مكانه")}</a></div>`
             : `<div class="small muted">${tx("ما لقيت فندق بأسعار لهالتواريخ.")}</div><a class="btn btn-ghost btn-sm" href="#hotels">${tx("دوّر في الفنادق")}</a>`}</div></li>
         <li class="rs"><span class="rs-ic">${ICON.wallet}</span><div class="rs-body">
@@ -151,7 +152,7 @@
     </article>`;
     $("#r-save", box).addEventListener("click", () => saveTrip(res, t));
     const wb = $("#r-watch", box);
-    wb.addEventListener("click", async () => { if (await watchTrip(res, t) !== false) wb.innerHTML = `${ICON.bell} ${tx("تراقبها ✓")}`; });
+    wb.addEventListener("click", async () => { if (await watchTrip(res, t) !== false) { D.hit("watch"); wb.innerHTML = `${ICON.bell} ${tx("تراقبها ✓")}`; } });
     $$("[data-rstyle]", box).forEach(b => b.addEventListener("click", () => {
       S.prefs.ready.style = b.dataset.rstyle; save("prefs");
       $$('[data-seg="rstyle"] button').forEach(x => x.setAttribute("aria-pressed", x.dataset.v === b.dataset.rstyle)); run();
