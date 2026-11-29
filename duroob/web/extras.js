@@ -148,11 +148,23 @@
   const MONTHS = [["يناير", "january", "jan"], ["فبراير", "february", "feb"], ["مارس", "march", "mar"], ["ابريل", "april", "apr"], ["مايو", "may"], ["يونيو", "june", "jun"],
     ["يوليو", "july", "jul"], ["اغسطس", "august", "aug"], ["سبتمبر", "september", "sep"], ["اكتوبر", "october", "oct"], ["نوفمبر", "november", "nov"], ["ديسمبر", "december", "dec"]];
   function numIn(s) { const m = s.match(/\d+(?:[.,]\d+)?/); if (m) return Number(m[0].replace(",", "")); for (const [w, n] of Object.entries(NUMW)) if (new RegExp(`(^|\\s)${w}(\\s|$)`).test(s)) return n; return null; }
+  // People say the country ("جورجيا ولا تركيا؟"): take its best-known city.
+  const COUNTRY_CITY = { "جورجيا": "Tbilisi", "georgia": "Tbilisi", "تركيا": "Istanbul", "turkey": "Istanbul", "مصر": "Cairo", "egypt": "Cairo",
+    "ماليزيا": "Kuala Lumpur", "malaysia": "Kuala Lumpur", "اندونيسيا": "Bali", "indonesia": "Bali", "تايلند": "Bangkok", "تايلاند": "Bangkok", "thailand": "Bangkok",
+    "بريطانيا": "London", "انجلترا": "London", "britain": "London", "england": "London", "فرنسا": "Paris", "france": "Paris", "ايطاليا": "Rome", "italy": "Rome",
+    "اسبانيا": "Barcelona", "spain": "Barcelona", "المانيا": "Munich", "germany": "Munich", "سويسرا": "Zurich", "switzerland": "Zurich", "النمسا": "Vienna", "austria": "Vienna",
+    "هولندا": "Amsterdam", "اليونان": "Athens", "greece": "Athens", "البوسنه": "Sarajevo", "bosnia": "Sarajevo", "اذربيجان": "Baku", "azerbaijan": "Baku",
+    "روسيا": "Moscow", "russia": "Moscow", "اليابان": "Tokyo", "japan": "Tokyo", "كوريا": "Seoul", "korea": "Seoul", "الصين": "Beijing", "china": "Beijing",
+    "فيتنام": "Hanoi", "سريلانكا": "Colombo", "الهند": "New Delhi", "india": "New Delhi", "المغرب": "Marrakech", "morocco": "Marrakech", "تونس": "Tunis",
+    "تنزانيا": "Zanzibar", "كينيا": "Nairobi", "جنوب افريقيا": "Cape Town", "امريكا": "New York", "usa": "New York", "استراليا": "Sydney", "australia": "Sydney",
+    "الامارات": "Dubai", "uae": "Dubai", "البحرين": "Manama", "bahrain": "Manama", "قطر": "Doha", "qatar": "Doha", "سلطنه عمان": "Muscat", "oman": "Muscat",
+    "الاردن": "Amman", "jordan": "Amman", "لبنان": "Beirut", "lebanon": "Beirut", "العراق": "Baghdad", "التشيك": "Prague", "المجر": "Budapest", "بولندا": "Warsaw", "بلغاريا": "Sofia" };
   function parseQuery(text) {
     const D = window.D, X = D.X, t = " " + norm(text) + " ", out = { text };
     // places: cities (ar/en), airports, home airports
     const names = [];
     for (const c of X.cities) { names.push([norm(c.ar), { city: c.id, code: c.iata }]); names.push([norm(c.ar).replace(/^ال/, ""), { city: c.id, code: c.iata }]); names.push([c.en.toLowerCase(), { city: c.id, code: c.iata }]); }
+    for (const [n, en] of Object.entries(COUNTRY_CITY)) { const c = X.cities.find(x => x.en === en); if (c) names.push([norm(n), { city: c.id, code: c.iata, country: true }]); }
     for (const [code, a] of Object.entries(X.airports)) { names.push([norm(a.ar), { code }]); if (a.en) names.push([a.en.toLowerCase(), { code }]); }
     names.sort((a, b) => b[0].length - a[0].length);
     const found = []; let rest = t;
@@ -207,6 +219,8 @@
     else if (/طيران|تذكره|تذاكر|رحله طيران|flight|ticket/.test(t)) out.intent = "flights";
     else if (out.dest && out.dest.city && out.nights) out.intent = "trip";
     else out.intent = out.dest ? "flights" : "where";
+    // «إسطنبول ولا تبليسي؟»: two places joined by "or" = compare them (even with a budget in the sentence)
+    if (out.intent !== "umrah" && out.dest && out.dest2 && /\s(و?لا|او|ام|or|vs\.?|versus)\s/.test(t)) out.intent = "compare";
     return out;
   }
 

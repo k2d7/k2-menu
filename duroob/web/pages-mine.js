@@ -22,7 +22,7 @@
     const soon = [];
     for (const t of S.trips || []) for (const r of t.reminders || []) if (!r.done && r.date <= addDays(today(), 14)) soon.push(Object.assign({ trip: t }, r));
     soon.sort((a, b) => a.date < b.date ? -1 : 1);
-    const examples = [tx("إسطنبول الشهر الجاي ٥ ليالي أنا وأخوي بحدود ٨ آلاف"), tx("عندي ٤٠٠٠ للويكند وين أروح؟"), tx("دبي ٣ ليالي أنا وزوجتي"), tx("عمرة في يناير ٤ ليالي")];
+    const examples = [tx("إسطنبول الشهر الجاي ٥ ليالي أنا وأخوي بحدود ٨ آلاف"), tx("جورجيا ولا تركيا الصيف؟"), tx("عندي ٤٠٠٠ للويكند وين أروح؟"), tx("عمرة في يناير ٤ ليالي")];
     root.innerHTML = `
       <section class="sky-hero" aria-label="${tx("دروب")}">
         <div class="moon"></div>
@@ -58,7 +58,7 @@
     const inp = $("#ask-in"), read = $("#ask-read");
     const describe = q => {
       const bits = [];
-      bits.push({ flights: tx("طيران"), hotels: tx("فنادق"), trip: tx("رحلة كاملة"), where: tx("وين أروح؟"), umrah: tx("عمرة"), budget: tx("ميزانيتي"), best: tx("أفضل وقت"), multi: tx("متعددة المدن") }[q.intent]);
+      bits.push({ flights: tx("طيران"), hotels: tx("فنادق"), trip: tx("رحلة كاملة"), where: tx("وين أروح؟"), umrah: tx("عمرة"), budget: tx("ميزانيتي"), best: tx("أفضل وقت"), multi: tx("متعددة المدن"), compare: tx("مقارنة «ولا؟»") }[q.intent]);
       if (q.origin) bits.push(tx("من") + " " + placeName(q.origin.code));
       for (const d of [q.dest, q.dest2]) if (d) bits.push(d.city ? L(X.cities.find(c => c.id === d.city)) : placeName(d.code));
       if (q.date) bits.push(fmtDay(q.date)); else if (q.month) bits.push(fmtMonth(q.month));
@@ -75,6 +75,7 @@
   // A sentence about a trip opens «رحلتك جاهزة»; asks for one thing (hotels, Umrah, best time...) open that page.
   D.runAsk = (q, text) => runAsk(q, text);
   function runAsk(q, text) {
+    if (q.intent === "compare") return D.compareFrom(q, text);
     const wantsTickets = /طيران|تذكر|تذاكر|flight|ticket/i.test(text || "");
     if (["trip", "budget", "where"].includes(q.intent) || (q.intent === "flights" && !wantsTickets)) return D.readyFrom(q, text);
     const home = S.settings.home || "RUH", o = q.origin ? { code: q.origin.code, name: placeName(q.origin.code) } : { code: home, name: placeName(home) };
@@ -350,7 +351,8 @@
           ${tile(s.ready, tx("رحلات رتّبها"), `${tx("آخر ٧ أيام")}: ${s.ready_7}`)}
           ${tile(s.book, tx("ضغطات «احجز»"), `${tx("آخر ٧ أيام")}: ${s.book_7}`)}
           ${tile(s.watch, tx("ضغطات «راقبها»"), `${tx("آخر ٧ أيام")}: ${s.watch_7}`)}
-          ${tile(s.tweak || 0, tx("تعديلات بالكلام"), `${tx("آخر ٧ أيام")}: ${s.tweak_7 || 0}`)}</div>
+          ${tile(s.tweak || 0, tx("تعديلات بالكلام"), `${tx("آخر ٧ أيام")}: ${s.tweak_7 || 0}`)}
+          ${tile(s.compare || 0, tx("مقارنات «ولا؟»"), `${tx("آخر ٧ أيام")}: ${s.compare_7 || 0}`)}</div>
         <p class="small muted" style="margin:0">${tx("من يوم")} ${esc(fmtDay(s.since))} · ${tx("بدون أسماء أو أرقام أو أماكن: كل جهاز له رقم عشوائي بس.")} ${store}${s.ok ? "" : ` <span class="warn-text">${tx("ما قدرنا نوصل GitHub، بنحاول مرة ثانية.")}</span>`}</p>`;
     }).catch(e => { const box = $("#s-stats"); if (box) box.querySelector("div").textContent = e.code === "owner" ? tx("رابط صاحب دروب غلط أو مو مفعّل في Render.") : e.message; });
     // Google searches left this month (reading it is free)

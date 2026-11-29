@@ -1476,7 +1476,7 @@ def api_serp_usage(q, body):
 # Counts people (a random id each browser makes, hashed again here) and a few clicks. No names, IPs or trips.
 # Desktop: saved in DATA/stats.json. Website: Render's free disk is wiped on restart, so with STATS_TOKEN
 # (a GitHub token that can only touch gists) the counts live in one secret gist; without it they're temporary.
-STATS_EVENTS = ("ready", "book", "watch", "tweak")
+STATS_EVENTS = ("ready", "book", "watch", "tweak", "compare")
 STATS_FILE = os.path.join(DATA, "stats.json")
 STATS_TOKEN = os.environ.get("STATS_TOKEN", "").strip()
 OWNER_KEY = os.environ.get("OWNER_KEY", "").strip()

@@ -8,8 +8,7 @@
   const STYLES = [["best", tx("الأفضل")], ["cheap", tx("الأرخص")], ["comfort", tx("الأريح")]];
 
   // Apply a parsed sentence (DX.parseQuery) to the ready-trip request and open the page.
-  D.readyFrom = (q, text) => {
-    const home = S.settings.home || "RUH";
+  function peopleFrom(q) {
     if (q.group) S.prefs.people = JSON.parse(JSON.stringify(q.group.people));
     else if (q.people) {  // "أنا وأخوي" = two adults for this trip
       const y = new Date().getFullYear(), ps = [];
@@ -18,6 +17,11 @@
       for (let i = 0; i < q.people.infants; i++) ps.push({ by: y - 1 });
       S.prefs.people = ps;
     }
+  }
+  const cityOf = d => d ? (d.city || (D.cityByIata(d.code) || {}).id || "") : "";
+  D.readyFrom = (q, text) => {
+    const home = S.settings.home || "RUH";
+    peopleFrom(q);
     const dest = q.dest, city = dest && dest.city ? dest.city : (dest && D.cityByIata(dest.code) || {}).id || "";
     S.prefs.ready = Object.assign({ style: "best" }, S.prefs.ready, {
       text: text || "", o: q.origin ? q.origin.code : home, city, month: q.month || (q.date ? q.date.slice(0, 7) : defaultMonth()),
@@ -31,6 +35,102 @@
     return [c ? L(c) : tx("دروب يختار الوجهة"), r.date ? fmtDay(r.date) : fmtMonth(r.month), P(r.nights, "night"), partyLabel(party()),
       r.budget ? `${tx("بحدود")} ${sar(r.budget)}` : ""].filter(Boolean).join(" · ");
   };
+
+  // ================================================================== «ولا؟»: two ready trips side by side, and a verdict
+  const C = { res: null, key: "" };
+  D.compareFrom = (q, text) => {
+    const a = cityOf(q.dest), b = cityOf(q.dest2);
+    if (!a || !b) return toast(tx("ما عرفت وحدة من المدينتين. اكتب اسم المدينة، مثل: إسطنبول ولا تبليسي؟"));
+    if (a === b) return toast(tx("اكتب وجهتين مختلفتين، مثل: إسطنبول ولا تبليسي؟"));
+    peopleFrom(q);
+    S.prefs.compare = { text: text || "", a, b, o: q.origin ? q.origin.code : (S.settings.home || "RUH"),
+      month: q.month || (q.date ? q.date.slice(0, 7) : defaultMonth()), date: q.date || "", nights: q.nights || 5,
+      budget: q.budget ? Math.round(I18N.toSAR(q.budget)) : 0 };
+    save("prefs"); C.res = null; go("#compare");
+  };
+  const cmpKey = r => JSON.stringify([r.a, r.b, r.o, r.month, r.date, r.nights, S.prefs.people, (S.prefs.ready || {}).alt !== false]);
+  D.page("compare", root => {
+    const r = S.prefs.compare;
+    if (!r || !r.a || !r.b) { go("#home"); return; }
+    const A = X.cities.find(x => x.id === r.a), B = X.cities.find(x => x.id === r.b);
+    root.innerHTML = `${hero("ready", `${L(A)} ${tx("ولا")} ${L(B)}؟`, "", ["#home", tx("الرئيسية")])}
+      <section class="panel panel-pad" style="display:grid;gap:10px">
+        <form class="ask ask-light" id="cask" autocomplete="off"><div class="ask-row"><input id="cask-in" value="${esc(r.text || "")}" placeholder="${tx("مثلاً: إسطنبول ولا تبليسي الصيف أنا والعائلة؟")}" aria-label="${tx("اكتب طلبك")}"><button class="btn btn-primary" type="submit">${tx("قارن")}</button></div></form>
+        <div class="small muted">${esc([r.date ? fmtDay(r.date) : fmtMonth(r.month), P(r.nights, "night"), partyLabel(party()), tx("من") + " " + placeName(r.o)].join(" · "))}</div>
+      </section><div id="c-res"></div>`;
+    $("#cask", root).addEventListener("submit", e => {
+      e.preventDefault(); const v = $("#cask-in", root).value.trim(); if (!v) return;
+      const q = DX.parseQuery(v);
+      if (q.intent === "compare") D.compareFrom(q, v); else if (D.runAsk) D.runAsk(q, v); else D.readyFrom(q, v);
+    });
+    if (C.res && C.key === cmpKey(r)) drawCompare(); else runCompare();
+  });
+  async function runCompare() {
+    const r = S.prefs.compare, p = party(), box = $("#c-res"); if (!box) return;
+    C.key = cmpKey(r);
+    const params = city => ({ origin: r.o, city, month: r.month, depart: r.date || "", nights: r.nights, adults: p.adults,
+      children: p.childAges.join(","), budget: "", style: "best", alt: (S.prefs.ready || {}).alt === false ? "" : "1" });
+    try {
+      C.res = await withLoad(tx("دروب يرتّب الرحلتين ويقارن بينهم…"), () => Promise.all([api("ready", params(r.a)), api("ready", params(r.b))]));
+      if (!C.res.some(x => x.demo)) D.hit("compare");
+      drawCompare();
+    } catch (e) { box.innerHTML = errorBox(e); }
+  }
+  const EASE = { easy: 0, mid: 1, hard: 2 };
+  const comfy = cl => cl ? Math.abs((cl.hi + cl.lo) / 2 - 23) : 99;  // how far from a pleasant ~23°C
+  function cmpFacts(res) {
+    const t = totals(res), c = t.c, month = res.depart.slice(0, 7), cl = D.climateOf(c.id, month), v = visaOf(c.country), f = res.flight;
+    return { res, t, c, cl, v, f, mins: f ? (f.duration || f.duration_to || null) : null, stops: f ? f.transfers : null };
+  }
+  function drawCompare() {
+    const box = $("#c-res"); if (!box || !C.res) return;
+    const [a, b] = C.res.map(cmpFacts), p = party(), both = [a, b];
+    // the verdict: price first, then the flight, the weather and the visa
+    const cheap = a.t.total <= b.t.total ? a : b, dear = cheap === a ? b : a, gap = Math.round(dear.t.total - cheap.t.total);
+    const lines = [], badge = new Map(both.map(x => [x, []]));
+    const missing = both.filter(x => !x.f || !x.res.hotel);
+    if (missing.length) lines.push(`${tx("ما نقدر نقارن السعر كامل: ما لقينا")} ${missing.map(x => `${!x.f ? tx("طيران") : tx("فندق")} ${esc(L(x.c))}`).join(tx(" ولا "))}`);
+    else if (gap >= 50) { lines.push(`<b>${esc(L(cheap.c))}</b> ${tx("أرخص بـ")} <b>${sar(gap)}</b> ${tx("للكل")}`); badge.get(cheap).push(tx("الأرخص")); }
+    else lines.push(tx("السعر تقريباً نفسه"));
+    if (a.mins && b.mins && Math.abs(a.mins - b.mins) >= 45) { const s = a.mins < b.mins ? a : b; lines.push(`${tx("طيران")} ${esc(L(s.c))} ${tx("أقصر بـ")} ${dur(Math.abs(a.mins - b.mins))}${s.stops === 0 ? " " + tx("ومباشر") : ""}`); badge.get(s).push(tx("طيران أقصر")); }
+    else if (a.stops != null && b.stops != null && (a.stops === 0) !== (b.stops === 0)) { const s = a.stops === 0 ? a : b; lines.push(`${tx("طيران")} ${esc(L(s.c))} ${tx("مباشر")}`); badge.get(s).push(tx("مباشر")); }
+    if (a.cl && b.cl && Math.abs(comfy(a.cl) - comfy(b.cl)) >= 3) { const s = comfy(a.cl) < comfy(b.cl) ? a : b; lines.push(`${tx("جو")} ${esc(L(s.c))} ${tx("ألطف")} (${s.cl.lo}°–${s.cl.hi}°)`); badge.get(s).push(tx("جو ألطف")); }
+    if (a.v && b.v && EASE[a.v.ease] !== EASE[b.v.ease]) { const s = EASE[a.v.ease] < EASE[b.v.ease] ? a : b; lines.push(`${tx("تأشيرة")} ${esc(L(s.c))} ${tx("أسهل")}: ${esc(s.v.label)}`); badge.get(s).push(tx("تأشيرة أسهل")); }
+    const card = (x, i) => {
+      const { res, t, c, cl, v, f } = x, h = res.hotel;
+      return `<article class="panel ready cmp">
+        ${h && h.image ? `<div class="ready-cover"><img src="${esc(h.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>` : ""}
+        <header class="ready-head"><span class="eyebrow">${i + 1}️⃣</span><h2>${esc(L(c))}</h2>
+          <div class="muted small">${esc(fmtDay(res.depart))} – ${esc(fmtDay(res.return))} · ${P(res.nights, "night")}${res.from && res.from !== res.origin ? ` · ✈ ${tx("من")} ${esc(placeName(res.from))}` : ""}</div>
+          <div class="chip-set">${badge.get(x).map(bd => `<span class="badge cheap">${esc(bd)}</span>`).join("")}</div></header>
+        <div class="cmp-total"><span class="small muted">${tx("المجموع كامل")}</span><div class="price-big">${sar(t.total)}</div><span class="small muted">${p.total > 1 ? `${sar(t.total / p.total)} ${tx("للشخص")}` : ""}</span></div>
+        <dl class="cmp-rows">
+          <dt>${ICON.plane} ${tx("الطيران")}</dt><dd>${f ? `<b class="num">${sar(t.fl)}</b> · ${esc(f.airline_name || airline(f.airline))} · ${f.transfers === 0 ? tx("مباشر") : f.transfers != null ? P(f.transfers, "stop") : ""}${x.mins ? ` · ${esc(dur(x.mins))}` : ""}` : `<span class="muted">${tx("ما لقينا سعر")}</span>`}</dd>
+          <dt>${ICON.bed} ${tx("الفندق")}</dt><dd>${h ? `<b class="num">${sar(t.ht)}</b> · ${esc(h.name)}${h.rating ? ` · <span class="num">${Number(h.rating).toFixed(1)}</span>★` : ""}` : `<span class="muted">${tx("ما لقينا فندق")}</span>`}</dd>
+          <dt>${ICON.wallet} ${tx("المصروف")}</dt><dd>${t.daily ? `<b class="num">${sar(t.sp)}</b> · ${sar(t.daily)} ${tx("للشخص باليوم")}` : "—"}</dd>
+          <dt>${ICON.sun} ${tx("الجو")}</dt><dd>${cl ? `${esc(D.feel(cl))} · ${cl.lo}° – ${cl.hi}°` : "—"}</dd>
+          <dt>${ICON.pass} ${tx("التأشيرة")}</dt><dd>${v ? `<span class="${esc(v.cls)}">${esc(v.label)}</span>${v.sure ? "" : tx(" (تأكد)")}` : "—"}</dd>
+        </dl>
+        <div class="row ready-actions"><button type="button" class="btn btn-primary" data-open="${i}">${tx("افتح هالرحلة")}</button></div>
+      </article>`;
+    };
+    const any = both.some(x => x.res.demo);
+    box.innerHTML = `<div class="tweak-note cmp-verdict" role="status"><b>${tx("حكم دروب:")}</b> ${lines.join(" · ")}</div>
+      <div class="cmp-grid">${both.map(card).join("")}</div>
+      <div class="row" style="justify-content:center"><a class="btn btn-primary" id="c-vote" target="_blank" rel="noopener" href="${esc(waLink(voteText(a, b)))}">${ICON.share} ${tx("أرسلها للقروب يصوّتون")}</a></div>
+      <p class="small muted" style="margin:0">${any ? tx("أسعار تجريبية. ") : ""}${S.prefs.compare.date ? "" : tx("كل وجهة بأرخص أيامها في الشهر. ")}${tx("الأسعار وقت البحث وتتغير، والمصروف تقديري.")}</p>`;
+    $$("[data-open]", box).forEach(btn => btn.addEventListener("click", () => {
+      const x = both[Number(btn.dataset.open)], r = S.prefs.compare;
+      S.prefs.ready = Object.assign({ style: "best" }, S.prefs.ready, { text: "", o: r.o, city: x.c.id, month: x.res.depart.slice(0, 7), date: x.res.depart,
+        nights: r.nights, budget: r.budget || 0, direct: false, near: false });
+      save("prefs"); R.res = x.res; R.key = keyOf(S.prefs.ready); go("#ready");
+    }));
+  }
+  function voteText(a, b) {
+    const line = (x, i) => `${i}️⃣ ${L(x.c)}: ${sar(x.t.total)}${party().total > 1 ? ` (${sar(x.t.total / party().total)} ${tx("للشخص")})` : ""}\n   ✈ ${x.f ? sar(x.t.fl) : "—"} · 🏨 ${x.res.hotel ? sar(x.t.ht) : "—"}${x.cl ? ` · ☀ ${x.cl.lo}°–${x.cl.hi}°` : ""}`;
+    return [`${L(a.c)} ${tx("ولا")} ${L(b.c)}؟ 🗳️`, `${fmtMonth(a.res.depart.slice(0, 7))} · ${P(a.res.nights, "night")} · ${partyLabel(party())}`, "",
+      line(a, 1), line(b, 2), "", tx("ردّوا بـ 1 أو 2 👇"), X.web ? `${tx("قارنتها بدروب")} 🐪 ${location.origin}` : `${tx("قارنتها بدروب")} 🐪`].join("\n");
+  }
 
   D.page("ready", root => {
     const r = S.prefs.ready || (S.prefs.ready = { o: S.settings.home || "RUH", city: "", month: defaultMonth(), nights: 5, budget: 0, style: "best", text: "" });
@@ -58,6 +158,7 @@
       e.preventDefault(); const v = $("#rask-in", root).value.trim(); if (!v) return;
       const q = DX.parseQuery(v);
       if (q.intent === "umrah") { D.runAsk ? D.runAsk(q) : go("#umrah"); return; }
+      if (q.intent === "compare") return D.compareFrom(q, v);
       D.readyFrom(q, v);
     });
     $("#rform", root).addEventListener("submit", e => {

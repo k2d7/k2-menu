@@ -584,7 +584,7 @@
     cs.addEventListener("change", () => { I18N.setCur(cs.value); route(); toast(tx("العملة") + ": " + I18N.CUR_NAMES[cs.value][I18N.LANG === "en" ? 1 : 0]); });
   }
   function bindNav() { bindPrefs(); }
-  const TAB_OF = { ready: "home", trip: "plan", budget: "plan", multi: "plan", where: "plan", best: "plan", umrah: "plan", holidays: "plan", watch: "trips" };
+  const TAB_OF = { ready: "home", compare: "home", trip: "plan", budget: "plan", multi: "plan", where: "plan", best: "plan", umrah: "plan", holidays: "plan", watch: "trips" };
   let cleanup = [];
   function route() {
     const name = (location.hash || "#home").slice(1);
