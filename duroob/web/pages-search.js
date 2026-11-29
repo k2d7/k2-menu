@@ -211,11 +211,7 @@
   }
 
   // Live search links + tips when the free price cache has nothing for a route (Riyadh routes, for example).
-  function aviaLink(o, d, dep, ret, p) {
-    const dm = x => x ? x.slice(8, 10) + x.slice(5, 7) : "";
-    const pax = `${p.adults}${p.children || p.infants ? `${p.children}${p.infants}` : ""}`;
-    return `https://www.aviasales.com/search/${o}${dm(dep)}${d}${ret ? dm(ret) : ""}${pax}`;
-  }
+  const aviaLink = (o, d, dep, ret, p) => D.aviaLink(o, d, dep, ret, p);
   function noPrices(q) {
     const p = party(), dep = q.mode === "dates" ? q.dep : (q.month || defaultMonth()) + "-15", ret = q.rt ? (q.mode === "dates" ? q.ret : addDays(dep, q.nights || 7)) : "";
     const alts = ["JED", "DMM", "MED"].filter(c => c !== q.o && c !== q.d);
@@ -295,6 +291,7 @@
         ${fee && !t.total_price ? `<div class="true-price" title="${tx("رسوم الشنطة تقديرية وتعدلها من الإعدادات")}">${bag ? tx("يشمل") : tx("مع الشنطة")}: ${sar(gp.withBag)}</div>` : ""}</div>
       <div class="card-actions">
         <a class="btn btn-primary btn-sm" data-book href="${esc(t.link || gFlights(t.origin, t.destination, dep, ret))}" target="_blank" rel="noopener">${tx("احجز")} ${ICON.out}</a>
+        ${D.aviaBtn(t.link || "google", t.origin, t.destination, dep, ret, p)}
         <button type="button" class="btn btn-ghost btn-sm" data-fact="watch" data-i="${i}">${ICON.bell} ${tx("راقب")}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-fact="more" data-i="${i}">${tx("المزيد")} ⋯</button>
       </div></article>`;

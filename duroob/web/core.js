@@ -522,6 +522,16 @@
     const legs = [[dep, o, d]].concat(ret ? [[ret, d, o]] : []);
     return `https://www.google.com/travel/flights?hl=${I18N.LANG}&gl=sa&curr=${I18N.CUR || "SAR"}&tfs=${gTfs(legs, opts.pax || party(), opts)}&tfu=EgIIAQ`;
   }
+  // Aviasales search for the same trip, with the owner's partner marker (Google Flights earns nothing; this does).
+  function aviaLink(o, d, dep, ret, pax) {
+    const dm = x => x ? x.slice(8, 10) + x.slice(5, 7) : "", p = pax || party();
+    const n = `${p.adults || 1}${p.children || p.infants ? `${p.children || 0}${p.infants || 0}` : ""}`;
+    const m = S.settings.tp_marker;
+    return `https://www.aviasales.com/search/${o}${dm(dep)}${d}${ret ? dm(ret) : ""}${n}` + (m ? "?marker=" + enc(m) : "");
+  }
+  // «شوفها في Aviasales» next to a Google Flights link (nothing when the link already goes to Aviasales).
+  const aviaBtn = (link, o, d, dep, ret, pax) => !o || !d || !/^\d{4}-\d{2}-\d{2}$/.test(dep || "") || /aviasales/.test(link || "") ? ""
+    : `<a class="btn btn-ghost btn-sm" data-book href="${esc(aviaLink(o, d, dep, ret, pax))}" target="_blank" rel="noopener">${tx("شوفها في Aviasales")} ${ICON.out}</a>`;
   const gMaps = (name, city) => "https://www.google.com/maps/search/?api=1&query=" + enc(`${name} ${city || ""}`.trim());
   const gHotels = (name, city) => "https://www.google.com/travel/search?q=" + enc(`${name} ${city || ""}`.trim());
   function otaLink(site, h, ctx) {
@@ -600,7 +610,7 @@
     waLink, hero, party, partyLabel, partyParams, travelersField, bindTravelers, placeField, bindPlace, codeOf, placeName, cityByIata, countryOfCode,
     cityField, bindCity, climateOf, feel, visaOf, visaCheckLink, dailyCost, infoStrip, seasons, seasonsOn, baggage, applySeasons, applyTheme, levelOf,
     monthCalendar, yearCalendar, legend, bindCalNav, isFav, toggleFav, addWatch, remember, autoCheckWatches, addToTrip, gFlights, gMaps, gHotels, otaLink,
-    VERDICT, sparkline, historyView, groupPrice, perGroup, go, HM, HD, actionsDrawer, more, setAutoRun, takeAutoRun, placeDrawer, showCard, webKeys, setWebKey, familyLink, hit, ownerKey, canSuggest,
+    VERDICT, sparkline, historyView, groupPrice, perGroup, go, HM, HD, actionsDrawer, more, setAutoRun, takeAutoRun, placeDrawer, showCard, webKeys, setWebKey, familyLink, hit, ownerKey, canSuggest, aviaLink, aviaBtn,
     page(name, fn) { PAGES[name] = fn; },
     onLeave(fn) { cleanup.push(fn); },
     start() { boot().catch(e => { $("#view").innerHTML = errorBox(e); }); }

@@ -1199,5 +1199,6 @@ window.DUROOB_EN = {
 "تبعد عنك حوالي": "about",
 "كم بالسيارة": "km by car from you",
 "من مطارك بس": "Only from your airport",
-"أو من أقرب مطار كبير": "Or from the nearest big airport"
+"أو من أقرب مطار كبير": "Or from the nearest big airport",
+"شوفها في Aviasales": "See it on Aviasales"
 };

@@ -83,6 +83,7 @@
         <div class="small muted">${tx("طيران")} ${sar(r.fl)}${r.flight.exact === false ? ` <span title="${esc(tx("سعر نفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز."))}">${tx("(تقريبي)")}</span>` : ""} · ${tx("فندق")} ${sar(r.ht)} · ${tx("مصروف")} ${sar(r.sp)}</div>
         <div class="small muted">${esc(r.hotel.name)} · ${esc(airline(r.flight.airline))}</div>
         <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" href="${esc(r.flight.link || gFlights(r.flight.origin, r.flight.destination, r.depart, r.return))}" target="_blank" rel="noopener">${tx("الطيران")} ${ICON.out}</a>
+          ${D.aviaBtn(r.flight.link || "google", r.flight.origin || B.res.origin, r.c.iata, r.depart, r.return, { adults: p.adults, children: p.children, infants: p.infants })}
           <a class="btn btn-ghost btn-sm" href="${esc(gMaps(r.hotel.name, r.c.en))}" target="_blank" rel="noopener">${tx("الفندق")} ${ICON.out}</a>
           <button type="button" class="btn btn-ghost btn-sm" data-badd="${rows.indexOf(r)}">${ICON.scroll}</button></div></article>`;
     box.innerHTML = `${filters}${inside.length ? `<h2 class="sec">${tx("داخل ميزانيتك")} (${sar(amount)})</h2><div class="cards">${inside.map(card).join("")}</div>` : `<div class="panel empty"><b>${tx("ما لقينا رحلة كاملة داخل الميزانية")}</b>${BF.region || BF.easyVisa ? tx("خفف الفلاتر فوق، أو شوف أقرب الخيارات تحت.") : tx("جرب ليالي أقل أو شهر ثاني، أو شوف أقرب الخيارات تحت.")}</div>`}

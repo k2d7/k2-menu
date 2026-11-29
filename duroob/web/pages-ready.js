@@ -223,7 +223,8 @@
             <div class="small muted">${p.total > 1 ? tx("السعر لكل المسافرين") + (t.flEst ? tx(" (تقديري)") : "") : tx("السعر للشخص")}${(res.note || []).includes("flight_estimate") ? tx(" · سعر من التقويم، تأكد منه عند الحجز") : ""}</div>`
             : `<div class="small muted">${tx("ما لقيت سعر لهالتاريخ. افتح البحث وشوف الأسعار المباشرة.")}</div>`}
           ${altLine}
-          <a class="btn btn-primary btn-sm" data-book href="${esc(flightLink)}" target="_blank" rel="noopener">${tx("احجز الطيران")} ${ICON.out}</a></div></li>
+          <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" data-book href="${esc(flightLink)}" target="_blank" rel="noopener">${tx("احجز الطيران")} ${ICON.out}</a>
+            ${D.aviaBtn(flightLink, from, c.iata, res.depart, res.return, { adults: p.adults, children: p.children, infants: p.infants })}</div></div></li>
         <li class="rs"><span class="rs-ic">${ICON.route}</span><div class="rs-body">
           <div class="rs-top"><b>${tx("من المطار للفندق")}</b></div>
           ${a ? `<div>${esc(placeName(a.airport))} ← ${esc(h ? h.name : tx("الفندق"))}: ${tx("حوالي")} <b class="num">${a.km}</b> ${tx("كم")} · ${tx("تقريباً")} ${esc(dur(a.minutes))} ${tx("بالسيارة")}</div>` : ""}
