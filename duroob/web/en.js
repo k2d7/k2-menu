@@ -1180,5 +1180,9 @@ window.DUROOB_EN = {
 "الفندق صار": "Hotel is now",
 "أقرب": "closer",
 "أبعد": "farther",
-"تعديلات بالكلام": "Changes by sentence"
+"تعديلات بالكلام": "Changes by sentence",
+"كل الوجهات برا السعودية": "All destinations abroad",
+"أبعد ما توصله ميزانيتك": "As far as your budget goes",
+"الأرخص أول": "Cheapest first",
+"خفف الفلاتر فوق، أو شوف أقرب الخيارات تحت.": "Loosen the filters above, or see the closest options below."
 };

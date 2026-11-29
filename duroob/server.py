@@ -1039,7 +1039,26 @@ def api_budget(q, body):
         if c.get("iata") and c["id"] != "g293993" and c["iata"] not in by_iata:
             by_iata[c["iata"]] = c
     tickets, _ = _anywhere(cfg, o, month, False)
-    picks = [t for t in tickets if t["destination"] in by_iata][:10]
+    budget = float(q.get("budget") or 0)
+    home_cc = (by_iata.get(o) or {}).get("country") or (AIRPORTS.get(o) or {}).get("cc") or "SA"
+    cands = sorted((t for t in tickets if t["destination"] in by_iata and t["destination"] != o), key=lambda t: t["price"])
+    if budget:
+        # The point is "how far can my money take me": keep what fits, then the furthest-reaching first
+        # (two cities a country at most, so it isn't all one place), plus a few close to home for comparison.
+        heads = adults + 0.75 * len([a for a in kids if a >= 2])
+        fit = [t for t in cands if t["price"] * heads <= budget * 0.6]
+        seen, per_cc, wide = set(), {}, []
+        for t in sorted(fit, key=lambda t: -t["price"]):
+            cc = by_iata[t["destination"]]["country"]
+            if t["destination"] in seen or per_cc.get(cc, 0) >= 2:
+                continue
+            seen.add(t["destination"]); per_cc[cc] = per_cc.get(cc, 0) + 1; wide.append(t)
+        abroad = [t for t in wide if by_iata[t["destination"]]["country"] != home_cc]
+        picks = abroad[:14] + [t for t in wide if by_iata[t["destination"]]["country"] == home_cc][:2]
+        # and a couple just above the budget, to show what a little more would buy
+        picks += [t for t in cands if t not in fit and by_iata[t["destination"]]["country"] != home_cc][:2]
+    else:
+        picks = cands[:10]
 
     def plan(t):
         c = by_iata[t["destination"]]
@@ -1048,7 +1067,7 @@ def api_budget(q, body):
             dep = add_days(dt.date.today().isoformat(), 7)
         ret = add_days(dep, nights)
         best = None
-        for h in P.xo_list(c["id"], limit=6, sort="popularity")[:6]:
+        for h in P.xo_list(c["id"], limit=6, sort="popularity")[:4]:
             try:
                 r = P.xo_rates(h["id"], dep, ret, per_room, 1)
             except P.SourceError:
@@ -1057,7 +1076,7 @@ def api_budget(q, body):
                 best = {"id": h["id"], "name": h["name"], "rating": h["rating"], "night": r[0]["night"], "site": r[0]["site"], "image": h.get("image")}
         t["link"] = _marker(t["link"], cfg)
         return {"city": c["id"], "flight": t, "hotel": best, "depart": dep, "return": ret, "nights": nights, "rooms": rooms}
-    with ThreadPoolExecutor(5) as ex:
+    with ThreadPoolExecutor(8) as ex:
         res = [x for x in ex.map(plan, picks) if x["hotel"]]
     return {"options": res}
 

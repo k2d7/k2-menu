@@ -45,7 +45,7 @@
       S.prefs.budget = { amount, o: { code: o, name: placeName(o) }, month, nights }; save("prefs");
       const p = party();
       try {
-        const res = await withLoad(tx("القافلة تحسب وش تقدر توصل بميزانيتك…"), () => api("budget", { origin: o, month, nights, adults: p.adults, children: p.childAges.join(","), rooms: Math.max(1, Math.ceil(p.beds / 3)) }));
+        const res = await withLoad(tx("القافلة تحسب وش تقدر توصل بميزانيتك…"), () => api("budget", { origin: o, month, nights, adults: p.adults, children: p.childAges.join(","), rooms: Math.max(1, Math.ceil(p.beds / 3)), budget: amount }));
         B.res = { options: res.options || [], amount, p, demo: res.demo };
         remember("budget", `${tx("ميزانيتي")} ${sar(amount)} · ${fmtMonth(month)}`, { o, month });
         draw();
@@ -54,13 +54,24 @@
     setTimeout(() => { if (D.takeAutoRun("budget")) form.requestSubmit(); }, 0);
     if (B.res) draw();
   });
+  // Filters: where (abroad by default; Saudi cities only when asked), how to sort, easy entry.
+  const BF = { region: "", sort: "far", easyVisa: false };
+  const bRegions = () => Object.assign({ "السعودية": ["SA"] }, ...Object.entries(META.regions).map(([k, v]) => ({ [k]: v.filter(cc => cc !== "SA") })));
   function draw() {
     const { options, amount, p, demo } = B.res, box = $("#b-res");
-    const rows = options.map(x => {
+    const all = options.map(x => {
       const c = X.cities.find(y => y.id === x.city), fl = perGroup(x.flight.price, p), ht = x.hotel.night * x.nights * x.rooms, sp = (dailyCost(c.country) || 0) * x.nights * p.total;
-      return Object.assign(x, { c, fl, ht, sp, total: fl + ht + sp });
-    }).sort((a, b) => a.total - b.total);
-    const inside = rows.filter(r => r.total <= amount), over = rows.filter(r => r.total > amount).slice(0, 3);
+      return Object.assign(x, { c, fl, ht, sp, total: fl + ht + sp, v: visaOf(c.country) });
+    });
+    let rows = all.filter(r => BF.region ? (bRegions()[BF.region] || []).includes(r.c.country) : r.c.country !== "SA");
+    if (BF.easyVisa) rows = rows.filter(r => !r.v || r.v.ease === "easy");
+    rows.sort((a, b) => BF.sort === "cheap" ? a.total - b.total : b.total - a.total);
+    const inside = rows.filter(r => r.total <= amount), over = rows.filter(r => r.total > amount).sort((a, b) => a.total - b.total).slice(0, 3);
+    const chips = (name, opts, cur) => `<div class="chip-set">${opts.map(([v, l]) => `<button type="button" class="chip" data-${name}="${esc(v)}" aria-pressed="${cur === v}">${esc(l)}</button>`).join("")}</div>`;
+    const filters = `<section class="panel panel-pad" style="display:grid;gap:10px">
+        ${chips("breg", [["", tx("كل الوجهات برا السعودية")], ...Object.keys(bRegions()).filter(r => all.some(x => bRegions()[r].includes(x.c.country))).map(r => [r, tx(r)])], BF.region)}
+        <div class="row" style="align-items:center">${chips("bsort", [["far", tx("أبعد ما توصله ميزانيتك")], ["cheap", tx("الأرخص أول")]], BF.sort)}
+          <label class="check"><input type="checkbox" id="b-visa" ${BF.easyVisa ? "checked" : ""}> ${tx("دخول سهل (بدون تأشيرة أو عند الوصول)")}</label></div></section>`;
     const card = r => `<article class="panel dcard">
         ${r.hotel.image ? `<div class="himg" style="aspect-ratio:16/9"><img src="${esc(r.hotel.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('sadu-ph');this.remove()"></div>` : ""}
         <h3>${esc(L(r.c))}</h3><div class="meta"><span>${esc(fmtDay(r.depart))} – ${esc(fmtDay(r.return))}</span><span>${P(r.nights, "night")}</span></div>
@@ -71,9 +82,12 @@
         <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" href="${esc(r.flight.link || gFlights(r.flight.origin, r.flight.destination, r.depart, r.return))}" target="_blank" rel="noopener">${tx("الطيران")} ${ICON.out}</a>
           <a class="btn btn-ghost btn-sm" href="${esc(gMaps(r.hotel.name, r.c.en))}" target="_blank" rel="noopener">${tx("الفندق")} ${ICON.out}</a>
           <button type="button" class="btn btn-ghost btn-sm" data-badd="${rows.indexOf(r)}">${ICON.scroll}</button></div></article>`;
-    box.innerHTML = `${inside.length ? `<h2 class="sec">${tx("داخل ميزانيتك")} (${sar(amount)})</h2><div class="cards">${inside.map(card).join("")}</div>` : `<div class="panel empty"><b>${tx("ما لقينا رحلة كاملة داخل الميزانية")}</b>${tx("جرب ليالي أقل أو شهر ثاني، أو شوف أقرب الخيارات تحت.")}</div>`}
+    box.innerHTML = `${filters}${inside.length ? `<h2 class="sec">${tx("داخل ميزانيتك")} (${sar(amount)})</h2><div class="cards">${inside.map(card).join("")}</div>` : `<div class="panel empty"><b>${tx("ما لقينا رحلة كاملة داخل الميزانية")}</b>${BF.region || BF.easyVisa ? tx("خفف الفلاتر فوق، أو شوف أقرب الخيارات تحت.") : tx("جرب ليالي أقل أو شهر ثاني، أو شوف أقرب الخيارات تحت.")}</div>`}
       ${over.length ? `<h2 class="sec" style="margin-top:12px">${tx("أقرب الخيارات فوق الميزانية")}</h2><div class="cards">${over.map(card).join("")}</div>` : ""}
       <p class="small muted">${demo ? tx("أسعار تجريبية. ") : ""}${options.some(x => x.flight && x.flight.source === "Google Flights") ? tx("الطيران من قوقل فلايتس، والفندق أرخص سعر من أشهر ستة فنادق، والمصروف تقديري. أسعار الأطفال تقديرية.") : tx("الطيران من أسعار محفوظة، والفندق أرخص سعر من أشهر ستة فنادق، والمصروف تقديري. أسعار الأطفال تقديرية.")}</p>`;
+    $$("[data-breg]", box).forEach(b => b.addEventListener("click", () => { BF.region = b.dataset.breg; draw(); }));
+    $$("[data-bsort]", box).forEach(b => b.addEventListener("click", () => { BF.sort = b.dataset.bsort; draw(); }));
+    $("#b-visa", box).addEventListener("change", e => { BF.easyVisa = e.target.checked; draw(); });
     $$("[data-badd]", box).forEach(b => b.addEventListener("click", () => {
       const r = rows[Number(b.dataset.badd)];
       addToTrip({ type: "plan", title: `${L(r.c)}: ${fmtDay(r.depart)} – ${fmtDay(r.return)}`, sub: `${tx("طيران")} ${sar(r.fl)} · ${r.hotel.name} ${sar(r.ht)}`, price: r.total, link: r.flight.link, date: r.depart, city: r.c.id });
