@@ -181,6 +181,21 @@
   const segVal = (root, name) => { const b = $(`[data-seg="${name}"] button[aria-pressed="true"]`, root); return b ? b.dataset.v : null; };
   const setSeg = (root, name, v) => $$(`[data-seg="${name}"] button`, root).forEach(x => x.setAttribute("aria-pressed", x.dataset.v === v));
   const waLink = text => "https://wa.me/?text=" + enc(text);
+  // «اقتراحك»: write an idea, it opens WhatsApp to the owner with the text ready to send.
+  const canSuggest = () => X.mode === "live" && !!S.settings.suggest_wa;
+  function suggestBox() {
+    openDrawer(`<h2 id="drawer-title">${tx("اقتراحك")}</h2>
+      <p class="muted" style="margin:0">${tx("دروب للحين في التجربة، وكلمتك تفرق. وش اللي ضايقك؟ أو وش تتمنى يسويه؟")}</p>
+      <div class="field"><label for="sg-text">${tx("اكتب اقتراحك")}</label><textarea class="input" id="sg-text" rows="5" placeholder="${tx("مثلاً: أبي أشوف رحلات القطار بعد")}"></textarea></div>
+      <button type="button" class="btn btn-primary" id="sg-send">${ICON.share} ${tx("أرسله بالواتساب")}</button>
+      <p class="small muted" style="margin:0">${tx("يفتح لك الواتساب والرسالة جاهزة، وأنت تضغط إرسال.")}</p>`);
+    $("#sg-send").addEventListener("click", () => {
+      const v = $("#sg-text").value.trim(); if (!v) { $("#sg-text").focus(); return toast(tx("اكتب اقتراحك أول.")); }
+      window.open(`https://wa.me/${S.settings.suggest_wa}?text=` + enc(`${tx("اقتراح لدروب")} 🐪\n${v}`), "_blank", "noopener");
+      closeDrawer(); toast(tx("شكراً! كمّل الإرسال من الواتساب."), "good");
+    });
+  }
+  document.addEventListener("click", e => { if (e.target.closest("[data-suggest]")) suggestBox(); });
   function hero(key, title, actions, back) {
     const [eyebrow] = META.lore[key] || [""];
     return `<header class="hero">${back ? `<a class="back" href="${back[0]}">‹ ${esc(back[1])}</a>` : ""}
@@ -584,7 +599,7 @@
     waLink, hero, party, partyLabel, partyParams, travelersField, bindTravelers, placeField, bindPlace, codeOf, placeName, cityByIata, countryOfCode,
     cityField, bindCity, climateOf, feel, visaOf, visaCheckLink, dailyCost, infoStrip, seasons, seasonsOn, baggage, applySeasons, applyTheme, levelOf,
     monthCalendar, yearCalendar, legend, bindCalNav, isFav, toggleFav, addWatch, remember, autoCheckWatches, addToTrip, gFlights, gMaps, gHotels, otaLink,
-    VERDICT, sparkline, historyView, groupPrice, perGroup, go, HM, HD, actionsDrawer, more, setAutoRun, takeAutoRun, placeDrawer, showCard, webKeys, setWebKey, familyLink, hit, ownerKey,
+    VERDICT, sparkline, historyView, groupPrice, perGroup, go, HM, HD, actionsDrawer, more, setAutoRun, takeAutoRun, placeDrawer, showCard, webKeys, setWebKey, familyLink, hit, ownerKey, canSuggest,
     page(name, fn) { PAGES[name] = fn; },
     onLeave(fn) { cleanup.push(fn); },
     start() { boot().catch(e => { $("#view").innerHTML = errorBox(e); }); }

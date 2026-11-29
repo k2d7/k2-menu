@@ -1144,5 +1144,16 @@ window.DUROOB_EN = {
 "من يوم": "Since",
 "بدون أسماء أو أرقام أو أماكن: كل جهاز له رقم عشوائي بس.": "No names, numbers or locations: each device is just a random id.",
 "ما قدرنا نوصل GitHub، بنحاول مرة ثانية.": "Couldn't reach GitHub, trying again.",
-"رابط صاحب دروب غلط أو مو مفعّل في Render.": "The owner link is wrong or not set up in Render."
+"رابط صاحب دروب غلط أو مو مفعّل في Render.": "The owner link is wrong or not set up in Render.",
+"اقتراحك": "Your suggestion",
+"عندك اقتراح؟": "Got a suggestion?",
+"دروب للحين في التجربة، وكلمتك تفرق.": "Duroob is still in testing, and your word makes a difference.",
+"دروب للحين في التجربة، وكلمتك تفرق. وش اللي ضايقك؟ أو وش تتمنى يسويه؟": "Duroob is still in testing, and your word makes a difference. What bothered you? Or what do you wish it did?",
+"اكتب اقتراحك": "Write your suggestion",
+"مثلاً: أبي أشوف رحلات القطار بعد": "e.g. I'd like to see train trips too",
+"أرسله بالواتساب": "Send it on WhatsApp",
+"يفتح لك الواتساب والرسالة جاهزة، وأنت تضغط إرسال.": "WhatsApp opens with the message ready; you just press send.",
+"اكتب اقتراحك أول.": "Write your suggestion first.",
+"اقتراح لدروب": "Suggestion for Duroob",
+"شكراً! كمّل الإرسال من الواتساب.": "Thanks! Finish sending it in WhatsApp."
 };

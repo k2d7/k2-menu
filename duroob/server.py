@@ -226,7 +226,17 @@ def api_settings(q, body):
         "autostart": autostart_status(),
         "can_autostart": os.name == "nt" and FROZEN and not WEBSITE,
         "web": WEBSITE,
+        "suggest_wa": suggest_number(cfg),
     }
+
+
+# «اقتراحك» goes to the owner's WhatsApp: number from SUGGEST_WA (website) or config.json "suggest_wa" (desktop).
+SUGGEST_WA_DEFAULT = "966554255631"  # international digits, no "+". Empty = button hidden.
+
+
+def suggest_number(cfg):
+    v = re.sub(r"\D", "", os.environ.get("SUGGEST_WA") or str(cfg.get("suggest_wa") or "") or SUGGEST_WA_DEFAULT)
+    return v if 8 <= len(v) <= 15 else ""
 
 
 def _marker(link, cfg):

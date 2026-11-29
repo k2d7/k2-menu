@@ -51,6 +51,9 @@
         <div style="display:grid;gap:16px">
           <section class="panel panel-pad" style="display:grid;gap:8px"><div class="file-head"><h2 class="sec" style="margin:0">${tx("متابعاتي")}</h2><a class="btn btn-ghost btn-sm" href="#watch">${tx("كل المتابعات")}</a></div>
             ${watches.length ? watches.map(w => `<div class="settle-row"><span>${esc(w.label)}</span><b class="num">${sar(w.last)}</b></div>`).join("") : `<p class="muted" style="margin:0">${tx("ما تراقب شي للحين. اضغط «راقب» على أي رحلة أو فندق، ونعلمك إذا نزل سعره.")}</p>`}</section>
+          ${D.canSuggest() ? `<section class="panel panel-pad" style="display:grid;gap:8px"><h2 class="sec" style="margin:0">${tx("عندك اقتراح؟")}</h2>
+            <p class="muted" style="margin:0">${tx("دروب للحين في التجربة، وكلمتك تفرق.")}</p>
+            <div class="row"><button type="button" class="btn btn-primary btn-sm" data-suggest>${ICON.share} ${tx("اقتراحك")}</button></div></section>` : ""}
           <section class="panel lore-card"><span class="eyebrow">${tx("من دروب التاريخ")}</span><blockquote>${esc(lore[1])}</blockquote><cite>${esc(lore[0])}</cite></section>
         </div>
       </div>`;
