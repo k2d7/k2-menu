@@ -1,5 +1,5 @@
 /* Duroob service worker: the app shell works offline; prices always come from the network. */
-const CACHE = "duroob-v8";
+const CACHE = "duroob-v9";
 const SHELL = ["./", "index.html", "app.css", "en.js", "i18n.js", "meta.js", "demo.js", "core.js", "extras.js", "pages-search.js", "pages-plan.js", "pages-more.js", "pages-ready.js", "pages-mine.js",
   "data/cities.json", "data/climate.json", "data/airports.json", "data/names.json", "icons/icon-192.png", "manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

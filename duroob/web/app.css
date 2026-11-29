@@ -419,8 +419,8 @@ main.wrap[data-page="home"] > .sky-hero { padding-inline: max(28px, calc((100% -
 
 /* ---------- loader: a caravan crossing the dunes */
 .caravan-loader { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(30, 24, 14, .25); backdrop-filter: blur(2px); padding: 16px; }
-.loader-card { background: linear-gradient(180deg, var(--hero-a), var(--hero-b)); color: var(--ink); border-radius: 14px; padding: 0 0 14px; width: min(400px, 100%); box-shadow: 0 24px 50px -20px rgba(0,0,0,.45); text-align: center; overflow: hidden; border: 1px solid var(--line); }
-.loader-card p { margin: 6px 18px 0; font-size: 15px; font-weight: 500; }
+.loader-card { background: linear-gradient(180deg, var(--hero-a), var(--hero-b)); color: var(--ink); border-radius: 16px; padding: 0 0 18px; width: min(clamp(340px, 36vw, 620px), 100%); box-shadow: 0 24px 50px -20px rgba(0,0,0,.45); text-align: center; overflow: hidden; border: 1px solid var(--line); }
+.loader-card p { margin: 8px 20px 0; font-size: clamp(15px, 1.1vw, 19px); font-weight: 600; }
 .loader-scene { width: 100%; height: auto; display: block; }
 .ls-sun { fill: var(--sun); } .ls-dune1 { fill: var(--dune-1); } .ls-dune2 { fill: var(--dune-2); } .ls-camel { color: var(--camel); }
 .trail { fill: none; stroke: var(--gold); stroke-width: 1.5; stroke-dasharray: 5 6; opacity: .8; animation: trail 1.6s linear infinite; }
@@ -430,7 +430,11 @@ main.wrap[data-page="home"] > .sky-hero { padding-inline: max(28px, calc((100% -
 .caravan .camel { animation: bob .9s ease-in-out infinite; }
 .caravan .camel:nth-child(2) { animation-delay: .3s; } .caravan .camel:nth-child(3) { animation-delay: .6s; }
 @keyframes bob { 50% { transform: translateY(-1.5px); } }
-@media (prefers-reduced-motion: reduce) { .caravan, .caravan .camel, .trail { animation: none; } .caravan { transform: translateX(140px); } }
+/* the home sky's caravan crosses slowly too */
+.sky-hero .sc-camel { animation: walk-sky 60s linear -12s infinite; }
+@keyframes walk-sky { from { transform: translateX(-320px); } to { transform: translateX(1250px); } }
+/* "less motion" on the device: no bobbing or moving trail, but the caravan still walks, gently */
+@media (prefers-reduced-motion: reduce) { .caravan .camel, .trail { animation: none; } .caravan { animation-duration: 12s; } .sky-hero .sc-camel { animation-duration: 90s; } }
 
 /* ---------- settings */
 .steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
