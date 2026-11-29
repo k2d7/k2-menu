@@ -1038,19 +1038,33 @@ def api_budget(q, body):
     for c in CITIES.values():
         if c.get("iata") and c["id"] != "g293993" and c["iata"] not in by_iata:
             by_iata[c["iata"]] = c
-    tickets, google = _anywhere(cfg, o, month, False)
     budget = float(q.get("budget") or 0)
-    # The free cache knows few far-away routes months ahead (Jeddah–Paris in February: nothing), so with a budget,
-    # also ask Google Travel Explore once (cached 12h) and keep the cheaper price for each place.
-    if budget and not google and cfg.get("serp_key") and month <= months_ahead(6)[-1]:
-        try:
-            have = {t["destination"]: t for t in tickets}
-            for t in P.serp_explore(cfg["serp_key"], o, month, False):
-                if t["destination"] not in have or t["price"] < have[t["destination"]]["price"]:
-                    have[t["destination"]] = t
-            tickets = list(have.values())
-        except P.SourceError:
-            pass
+    # «من مدينتي أو أقرب مطار كبير»: someone in Qassim may fly from Riyadh if it's cheaper.
+    alt = budget_hub(o) if q.get("alt") == "1" else None
+    origins = [o] + ([alt["code"]] if alt else [])
+
+    def fares(frm):
+        tickets, google = _anywhere(cfg, frm, month, False)
+        # The free cache knows few far-away routes months ahead (Jeddah–Paris in February: nothing), so with a
+        # budget also ask Google Travel Explore once (cached 12h) and keep the cheaper price for each place.
+        if budget and not google and cfg.get("serp_key") and month <= months_ahead(6)[-1]:
+            try:
+                have = {t["destination"]: t for t in tickets}
+                for t in P.serp_explore(cfg["serp_key"], frm, month, False):
+                    if t["destination"] not in have or t["price"] < have[t["destination"]]["price"]:
+                        have[t["destination"]] = t
+                tickets = list(have.values())
+            except P.SourceError:
+                pass
+        return [dict(t, origin=frm) for t in tickets]
+    with ThreadPoolExecutor(len(origins)) as ex:
+        merged = {}
+        for tickets in ex.map(fares, origins):
+            for t in tickets:
+                d = t["destination"]
+                if d not in origins and (d not in merged or t["price"] < merged[d]["price"]):
+                    merged[d] = t
+    tickets = list(merged.values())
     home_cc = (by_iata.get(o) or {}).get("country") or (AIRPORTS.get(o) or {}).get("cc") or "SA"
     cands = sorted((t for t in tickets if t["destination"] in by_iata and t["destination"] != o), key=lambda t: t["price"])
     if budget:
@@ -1071,25 +1085,59 @@ def api_budget(q, body):
     else:
         picks = cands[:10]
 
+    def hotel_rate(h, dep, ret):
+        try:
+            r = P.xo_rates(h["id"], dep, ret, per_room, 1)
+        except P.SourceError:
+            return None
+        return {"id": h["id"], "name": h["name"], "rating": h["rating"], "night": r[0]["night"], "site": r[0]["site"], "image": h.get("image")} if r else None
+
+    def exact_flight(t, dep, ret):
+        """The fare found is for that route's own dates; look for the exact trip (these dates, this many nights)."""
+        if (t.get("departure_at") or "")[:10] == dep and (t.get("return_at") or "")[:10] == ret:
+            return dict(t, exact=True)
+        if not t.get("google") and cfg.get("tp_token"):
+            try:
+                same = P.tp_search(cfg["tp_token"], t["origin"], t["destination"], dep, ret, limit=10)
+            except P.SourceError:
+                same = []
+            if same:
+                return dict(min(same, key=lambda x: x["price"]), origin=t["origin"], exact=True)
+        return dict(t, exact=False)
+
     def plan(t):
         c = by_iata[t["destination"]]
         dep = (t.get("departure_at") or "")[:10] or f"{month}-15"
         if dep <= dt.date.today().isoformat():
             dep = add_days(dt.date.today().isoformat(), 7)
         ret = add_days(dep, nights)
-        best = None
-        for h in P.xo_list(c["id"], limit=6, sort="popularity")[:4]:
-            try:
-                r = P.xo_rates(h["id"], dep, ret, per_room, 1)
-            except P.SourceError:
-                continue
-            if r and (best is None or r[0]["night"] < best["night"]):
-                best = {"id": h["id"], "name": h["name"], "rating": h["rating"], "night": r[0]["night"], "site": r[0]["site"], "image": h.get("image")}
-        t["link"] = _marker(t["link"], cfg)
-        return {"city": c["id"], "flight": t, "hotel": best, "depart": dep, "return": ret, "nights": nights, "rooms": rooms}
-    with ThreadPoolExecutor(8) as ex:
+        try:
+            hotels = P.xo_list(c["id"], limit=6, sort="popularity")[:4]
+        except P.SourceError:
+            hotels = []
+        with ThreadPoolExecutor(len(hotels) + 1) as ex:  # the city's hotels and the exact flight at the same time
+            fl_job = ex.submit(exact_flight, t, dep, ret)
+            rates = [r for r in ex.map(lambda h: hotel_rate(h, dep, ret), hotels) if r]
+            flight = fl_job.result()
+        best = min(rates, key=lambda r: r["night"]) if rates else None
+        flight["link"] = _marker(flight.get("link") or "", cfg)
+        return {"city": c["id"], "flight": flight, "hotel": best, "depart": dep, "return": ret, "nights": nights, "rooms": rooms}
+    with ThreadPoolExecutor(max(1, len(picks))) as ex:  # every city at once: ~10s instead of ~40s
         res = [x for x in ex.map(plan, picks) if x["hotel"]]
-    return {"options": res}
+    return {"options": res, "origin": o, "alt": alt}
+
+
+SA_HUBS = ("RUH", "JED", "DMM", "MED")
+
+
+def budget_hub(code):
+    """The nearest big Saudi airport to a small one (Qassim -> Riyadh), with the distance by road, roughly."""
+    if code in SA_HUBS or (AIRPORTS.get(code) or {}).get("cc") != "SA":
+        return None
+    near = sorted((d, h) for h in SA_HUBS if (d := _km(code, h)) is not None)
+    if not near or near[0][0] > 700:
+        return None
+    return {"code": near[0][1], "km": int(round(near[0][0] * 1.2 / 10) * 10)}
 
 
 def api_nearby(q, body):

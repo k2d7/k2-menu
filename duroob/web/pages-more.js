@@ -33,6 +33,7 @@
           <div class="field"><label for="b-n">${tx("كم ليلة")}</label><input class="input num" type="number" id="b-n" min="1" max="30" value="${pb.nights}"></div>
           ${travelersField("b-trav")}
         </div>
+        <label class="check"><input type="checkbox" id="b-alt" ${pb.alt === false ? "" : "checked"}> ${tx("أو من أقرب مطار كبير لي إذا كان أرخص (مثلاً من القصيم أو من الرياض)")}</label>
         <div class="form-actions"><span class="small muted">${tx("نحسب الطيران ذهاب وعودة، وأرخص فندق من أشهر الفنادق، والمصروف اليومي.")}</span><button class="btn btn-primary" type="submit">${tx("وريني وش أقدر")}</button></div>
       </form><div id="b-res"></div>`;
     const form = $("#bform", root);
@@ -42,11 +43,12 @@
       const amount = Math.round(I18N.toSAR(Number($("#b-amt").value || 0))), o = codeOf($("#b-o")), month = $("#b-month").value, nights = Number($("#b-n").value || 5);
       if (!amount) return toast(tx("اكتب ميزانيتك."));
       if (!o) return toast(tx("اختر مدينتك."));
-      S.prefs.budget = { amount, o: { code: o, name: placeName(o) }, month, nights }; save("prefs");
+      const alt = $("#b-alt").checked;
+      S.prefs.budget = { amount, o: { code: o, name: placeName(o) }, month, nights, alt }; save("prefs");
       const p = party();
       try {
-        const res = await withLoad(tx("القافلة تحسب وش تقدر توصل بميزانيتك…"), () => api("budget", { origin: o, month, nights, adults: p.adults, children: p.childAges.join(","), rooms: Math.max(1, Math.ceil(p.beds / 3)), budget: amount }));
-        B.res = { options: res.options || [], amount, p, demo: res.demo };
+        const res = await withLoad(tx("القافلة تحسب وش تقدر توصل بميزانيتك…"), () => api("budget", { origin: o, month, nights, adults: p.adults, children: p.childAges.join(","), rooms: Math.max(1, Math.ceil(p.beds / 3)), budget: amount, alt: alt ? "1" : "" }));
+        B.res = { options: res.options || [], amount, p, demo: res.demo, origin: res.origin || o, alt: res.alt || null };
         remember("budget", `${tx("ميزانيتي")} ${sar(amount)} · ${fmtMonth(month)}`, { o, month });
         draw();
       } catch (err) { $("#b-res").innerHTML = errorBox(err); }
@@ -77,13 +79,16 @@
         <h3>${esc(L(r.c))}</h3><div class="meta"><span>${esc(fmtDay(r.depart))} – ${esc(fmtDay(r.return))}</span><span>${P(r.nights, "night")}</span></div>
         <div class="price-big">${sar(r.total)}</div>
         <span class="small ${r.total <= amount ? "stops-0" : "stops-2"}">${r.total <= amount ? tx("يبقى لك") + " " + sar(amount - r.total) : tx("يزيد عن ميزانيتك") + " " + sar(r.total - amount)}</span>
-        <div class="small muted">${tx("طيران")} ${sar(r.fl)} · ${tx("فندق")} ${sar(r.ht)} · ${tx("مصروف")} ${sar(r.sp)}</div>
+        ${r.flight.origin && r.flight.origin !== B.res.origin ? `<span class="tag" style="justify-self:start">✈ ${tx("من")} ${esc(placeName(r.flight.origin))}</span>` : ""}
+        <div class="small muted">${tx("طيران")} ${sar(r.fl)}${r.flight.exact === false ? ` <span title="${esc(tx("سعر نفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز."))}">${tx("(تقريبي)")}</span>` : ""} · ${tx("فندق")} ${sar(r.ht)} · ${tx("مصروف")} ${sar(r.sp)}</div>
         <div class="small muted">${esc(r.hotel.name)} · ${esc(airline(r.flight.airline))}</div>
         <div class="row" style="gap:6px"><a class="btn btn-primary btn-sm" href="${esc(r.flight.link || gFlights(r.flight.origin, r.flight.destination, r.depart, r.return))}" target="_blank" rel="noopener">${tx("الطيران")} ${ICON.out}</a>
           <a class="btn btn-ghost btn-sm" href="${esc(gMaps(r.hotel.name, r.c.en))}" target="_blank" rel="noopener">${tx("الفندق")} ${ICON.out}</a>
           <button type="button" class="btn btn-ghost btn-sm" data-badd="${rows.indexOf(r)}">${ICON.scroll}</button></div></article>`;
     box.innerHTML = `${filters}${inside.length ? `<h2 class="sec">${tx("داخل ميزانيتك")} (${sar(amount)})</h2><div class="cards">${inside.map(card).join("")}</div>` : `<div class="panel empty"><b>${tx("ما لقينا رحلة كاملة داخل الميزانية")}</b>${BF.region || BF.easyVisa ? tx("خفف الفلاتر فوق، أو شوف أقرب الخيارات تحت.") : tx("جرب ليالي أقل أو شهر ثاني، أو شوف أقرب الخيارات تحت.")}</div>`}
       ${over.length ? `<h2 class="sec" style="margin-top:12px">${tx("أقرب الخيارات فوق الميزانية")}</h2><div class="cards">${over.map(card).join("")}</div>` : ""}
+      ${B.res.alt && rows.some(r => r.flight.origin === B.res.alt.code) ? `<p class="small muted">${tx("الرحلات «من")} ${esc(placeName(B.res.alt.code))}${tx("» أرخص من مطارك، بس تحتاج توصل لها: تبعد عنك حوالي")} ${B.res.alt.km} ${tx("كم بالسيارة، وما حسبنا مشوارها.")}</p>` : ""}
+      ${rows.some(r => r.flight.exact === false) ? `<p class="small muted">${tx("«تقريبي» يعني لقينا سعر الطيران لنفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز.")}</p>` : ""}
       <p class="small muted">${demo ? tx("أسعار تجريبية. ") : ""}${options.some(x => x.flight && x.flight.source === "Google Flights") ? tx("الطيران من قوقل فلايتس، والفندق أرخص سعر من أشهر ستة فنادق، والمصروف تقديري. أسعار الأطفال تقديرية.") : tx("الطيران من أسعار محفوظة، والفندق أرخص سعر من أشهر ستة فنادق، والمصروف تقديري. أسعار الأطفال تقديرية.")}</p>`;
     $$("[data-breg]", box).forEach(b => b.addEventListener("click", () => { BF.region = b.dataset.breg; draw(); }));
     $$("[data-bsort]", box).forEach(b => b.addEventListener("click", () => { BF.sort = b.dataset.bsort; draw(); }));

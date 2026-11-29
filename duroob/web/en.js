@@ -1184,5 +1184,12 @@ window.DUROOB_EN = {
 "كل الوجهات برا السعودية": "All destinations abroad",
 "أبعد ما توصله ميزانيتك": "As far as your budget goes",
 "الأرخص أول": "Cheapest first",
-"خفف الفلاتر فوق، أو شوف أقرب الخيارات تحت.": "Loosen the filters above, or see the closest options below."
+"خفف الفلاتر فوق، أو شوف أقرب الخيارات تحت.": "Loosen the filters above, or see the closest options below.",
+"أو من أقرب مطار كبير لي إذا كان أرخص (مثلاً من القصيم أو من الرياض)": "Or from my nearest big airport if it's cheaper (e.g. Qassim or Riyadh)",
+"سعر نفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز.": "A fare for this place on nearby dates, not exactly yours. Check it when booking.",
+"(تقريبي)": "(approx.)",
+"الرحلات «من": "Trips “from",
+"» أرخص من مطارك، بس تحتاج توصل لها: تبعد عنك حوالي": "” are cheaper than your airport, but you need to get there: about",
+"كم بالسيارة، وما حسبنا مشوارها.": "km by car, not included in the price.",
+"«تقريبي» يعني لقينا سعر الطيران لنفس الوجهة بتواريخ قريبة، مو بتواريخك بالضبط. تأكد منه عند الحجز.": "“Approx.” means the flight fare is for this place on nearby dates, not exactly yours. Check it when booking."
 };
