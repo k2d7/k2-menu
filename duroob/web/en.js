@@ -498,7 +498,7 @@ window.DUROOB_EN = {
 "رتّب لي المدن بأرخص ترتيب": "Put the cities in the cheapest order",
 "رجّع الافتراضي": "Restore defaults",
 "رحلة": "Trip",
-"رحلة كاملة": "Full trip",
+"رحلة كاملة": "Whole trip",
 "رحلة متعددة": "Multi-city trip",
 "رحلة من دروب": "A trip from Duroob",
 "رحلتي": "My trip",
@@ -1122,5 +1122,10 @@ window.DUROOB_EN = {
 "أبيها": "Make it",
 "الأسعار وقت البحث وتتغير. تأكد منها في صفحة الحجز. المصروف تقديري.": "Prices are from the time of search and change. Check them on the booking page. Spending is an estimate.",
 "رحلتي من دروب": "My trip from Duroob",
-"انحفظت في رحلاتي ✓": "Saved to my trips ✓"
+"انحفظت في رحلاتي ✓": "Saved to my trips ✓",
+"راقبها": "Watch it",
+"تراقبها ✓": "Watching ✓",
+"نحتاج طيران وفندق عشان نراقب الرحلة كاملة.": "We need a flight and a hotel to watch the whole trip.",
+"طيران · شهر كامل": "Flights · whole month",
+"الطيران والفندق لكل المسافرين · نفحصها مرة باليوم": "Flight and hotel for all travelers · checked once a day"
 };

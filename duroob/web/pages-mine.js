@@ -253,8 +253,8 @@
       const byId = Object.fromEntries((results || []).map(r => [r.id, r]));
       $("#w-list").innerHTML = (S.watches || []).map(w => {
         const r = byId[w.id], v = r && r.history ? VERDICT[r.history.verdict] || VERDICT.few : null;
-        return `<article class="panel dcard"><span class="small muted">${w.kind === "flight" ? tx("طيران") : tx("فندق")}${w.booked ? tx(" · محجوز") : ""}</span><h3 style="font-size:20px">${esc(w.label)}</h3>
-          <div class="price-big">${sar(w.last)}${w.kind === "hotel" ? tx("<small> /ليلة</small>") : ""}</div>
+        return `<article class="panel dcard"><span class="small muted">${({ flight: tx("طيران"), "flight-month": tx("طيران · شهر كامل"), trip: tx("رحلة كاملة") })[w.kind] || tx("فندق")}${w.booked ? tx(" · محجوز") : ""}</span><h3 style="font-size:20px">${esc(w.label)}</h3>
+          <div class="price-big">${sar(w.last)}${w.kind === "hotel" ? tx("<small> /ليلة</small>") : ""}</div>${w.kind === "trip" ? `<span class="small muted">${tx("الطيران والفندق لكل المسافرين · نفحصها مرة باليوم")}</span>` : ""}
           ${w.booked ? `<span class="small">${tx("سعر حجزك")} ${sar(w.booked)}${w.cancel_by ? ` · ${tx("الإلغاء المجاني لين")} ${esc(fmtDay(w.cancel_by))}` : ""}</span>` : ""}
           ${r && r.alert ? `<span class="small stops-0">${esc(r.alert)}</span>` : r && r.prev && r.price && r.price !== r.prev ? `<span class="small ${r.price < r.prev ? "stops-0" : "stops-2"}">${r.price < r.prev ? tx("نزل") : tx("طلع")} ${sar(Math.abs(r.price - r.prev))}</span>` : ""}
           ${v ? `<span class="verdict ${v[0]}">${v[1]}</span>${sparkline(r.history.points)}` : ""}${r && r.error ? `<span class="small stops-2">${esc(r.error)}</span>` : ""}

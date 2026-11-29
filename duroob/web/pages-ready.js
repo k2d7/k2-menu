@@ -142,17 +142,32 @@
           : `<span class="badge warn">${tx("فوق ميزانيتك بـ")} ${sar(-fit)}</span>`}
       </footer>
       <div class="row ready-actions">
-        <button type="button" class="btn btn-primary" id="r-save">${ICON.scroll} ${tx("احفظها في رحلاتي")}</button>
+        <button type="button" class="btn btn-primary" id="r-watch" ${res.demo ? "disabled" : ""}>${ICON.bell} ${(S.watches || []).some(w => w.id === watchId(res)) ? tx("تراقبها ✓") : tx("راقبها")}</button>
+        <button type="button" class="btn btn-ghost" id="r-save">${ICON.scroll} ${tx("احفظها في رحلاتي")}</button>
         <a class="btn btn-ghost" href="${esc(waLink(shareText(res, t)))}" target="_blank" rel="noopener">${ICON.share} ${tx("أرسلها بالواتساب")}</a>
         ${STYLES.filter(([k]) => k !== res.style).map(([k, l]) => `<button type="button" class="btn btn-ghost" data-rstyle="${k}">${tx("أبيها")} ${esc(l)}</button>`).join("")}
       </div>
       <p class="small muted" style="margin:0">${res.demo ? tx("أسعار تجريبية. ") : ""}${tx("الأسعار وقت البحث وتتغير. تأكد منها في صفحة الحجز. المصروف تقديري.")}</p>
     </article>`;
     $("#r-save", box).addEventListener("click", () => saveTrip(res, t));
+    const wb = $("#r-watch", box);
+    wb.addEventListener("click", async () => { if (await watchTrip(res, t) !== false) wb.innerHTML = `${ICON.bell} ${tx("تراقبها ✓")}`; });
     $$("[data-rstyle]", box).forEach(b => b.addEventListener("click", () => {
       S.prefs.ready.style = b.dataset.rstyle; save("prefs");
       $$('[data-seg="rstyle"] button').forEach(x => x.setAttribute("aria-pressed", x.dataset.v === b.dataset.rstyle)); run();
     }));
+  }
+
+  // «رحلتك تحت عيني»: watch the whole trip (flight + hotel) and alert when it drops.
+  const watchId = res => `w:trip:${res.origin}:${res.city.id}:${res.depart}:${res.return}`;
+  async function watchTrip(res, t) {
+    const c = t.c, f = res.flight, h = res.hotel, p = t.p;
+    if (!f || !h) { toast(tx("نحتاج طيران وفندق عشان نراقب الرحلة كاملة.")); return false; }
+    await D.addWatch({ id: watchId(res), kind: "trip", label: `${tx("رحلة")} ${L(c)} · ${fmtDay(res.depart)} – ${fmtDay(res.return)}`,
+      last: t.fl + t.ht, checked: Math.floor(Date.now() / 1000),
+      params: { key: `${res.origin}-${c.iata}-${res.depart}-${res.return}`, origin: res.origin, destination: c.iata, depart: res.depart, return: res.return,
+        adults: p.adults, children: p.childAges.join(","), direct: f.transfers === 0 ? "1" : "",
+        token: h.group_price ? h.token || "" : "", query: `${h.name} ${c.en}`, hotel_id: h.group_price ? "" : h.id, per_room: h.per_room || "", rooms: h.rooms || 1 } });
   }
 
   function shareText(res, t) {

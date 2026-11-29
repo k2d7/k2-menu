@@ -978,6 +978,8 @@ def alert_for(w, r):
     if w.get("booked") and price < w["booked"] * 0.97:
         if not w.get("cancel_by") or dt.date.today().isoformat() <= w["cancel_by"]:
             return f"نزل عن سعر حجزك بـ {w['booked'] - price:,} ر.س. تقدر تلغي وتحجز من جديد."
+    if w.get("kind") == "trip" and prev and price < prev * 0.97:
+        return f"رحلتك نزلت {prev - price:,} ر.س، صارت {price:,} ر.س (طيران وفندق). هذا وقت الحجز."
     if w.get("target") and price <= w["target"]:
         return f"وصل للسعر اللي تبيه: {price:,} ر.س"
     if prev and price < prev * 0.97:
@@ -1074,6 +1076,13 @@ def api_watch_check(q, body):
                 price = best[1]["price"] if best else None
                 w["best_day"] = best[0] if best else None
                 key, day, kind = f"{p['origin']}-{p['destination']}-M", p["month"], "flight-month"
+            elif w.get("kind") == "trip":
+                key, day, kind = p.get("key") or w["id"], p["depart"], "trip"
+                if p["depart"] <= dt.date.today().isoformat() or time.time() - (w.get("checked") or 0) < 20 * 3600:
+                    out.append({"id": w["id"], "price": w.get("last"), "prev": w.get("last"), "skipped": True,
+                                "dropped": False, "below_target": False, "below_booked": False, "history": history(kind, key, day)})
+                    continue
+                price = _trip_price(cfg, p)
             elif w.get("kind") == "flight":
                 t = P.tp_search(cfg.get("tp_token"), p["origin"], p["destination"], p["depart"], p.get("return"),
                                 p.get("direct") == "1", limit=30)
@@ -1183,6 +1192,29 @@ def _hotel_pool(hotels, style, lm):
     return sorted(cand, key=key)
 
 
+def _trip_price(cfg, p):
+    """Today's price of a watched trip: the cheapest flight on its dates (for everyone) plus its hotel."""
+    adults, kids = int(p.get("adults") or 1), ages(p.get("children"))
+    infants = len([a for a in kids if a < 2])
+    children = len(kids) - infants
+    fr = api_flights_search({"origin": p["origin"], "destination": p["destination"], "depart": p["depart"], "return": p["return"],
+                             "adults": adults, "children": children, "infants": infants, "direct": p.get("direct") or ""}, None)
+    tickets = fr.get("tickets") or []
+    if not tickets:
+        return None
+    t = min(tickets, key=lambda x: x["price"])
+    flight = t["price"] if t.get("total_price") else round(t["price"] * (adults + 0.75 * children + 0.1 * infants))
+    n = nights_between(p["depart"], p["return"])
+    hotel = None
+    if p.get("token") and cfg.get("serp_key"):
+        r = P.serp_hotel_detail(cfg["serp_key"], p["token"], p.get("query", ""), p["depart"], p["return"], adults, kids)
+        hotel = r[0]["night"] * n if r else None
+    elif p.get("hotel_id"):
+        r = P.xo_rates(p["hotel_id"], p["depart"], p["return"], int(p.get("per_room") or 2), 1)
+        hotel = r[0]["night"] * n * int(p.get("rooms") or 1) if r else None
+    return flight + hotel if hotel else None
+
+
 def api_ready(q, body):
     """One sentence in, one complete trip out: flight, hotel, getting from the airport, and the total."""
     cfg = load_config()
@@ -1249,6 +1281,8 @@ def api_ready(q, body):
             per_room, rooms = room_query(adults, kids, 1)
             try:
                 hotels, google = P.xo_search(c["id"], dep, ret, per_room, rooms), False
+                for h in hotels:
+                    h["per_room"] = per_room
             except P.SourceError:
                 hotels = []
         pool = _hotel_pool(hotels, style, lm)
