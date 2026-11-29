@@ -76,7 +76,12 @@ def load_config():
         for k, v in (getattr(_req, "keys", None) or {}).items():
             if v:
                 cfg[k] = v
+    if not cfg.get("tp_marker"):
+        cfg["tp_marker"] = TP_MARKER_DEFAULT
     return cfg
+
+
+TP_MARKER_DEFAULT = "812806"  # the owner's Travelpayouts partner id: Aviasales links carry it so bookings earn commission
 
 
 def save_config(cfg):
