@@ -1242,6 +1242,8 @@ def api_ready(q, body):
     adults = max(1, int(q.get("adults") or 1))
     kids = ages(q.get("children"))
     month = q.get("month") or (q.get("depart") or "")[:7] or months_ahead(2)[1]
+    direct = q.get("direct") == "1"  # «طيران مباشر بس»
+    near = q.get("near") == "1"      # «أبي فندق قريب»: within walking reach of the city's main landmark
     note = []
 
     # 1. destination: the one asked for, or the best value from home that month
@@ -1271,7 +1273,7 @@ def api_ready(q, body):
     cal_ticket = None
     if not dep:
         try:
-            days = _cal(cfg, o, d, month, False, nights)
+            days = _cal(cfg, o, d, month, False, nights, direct)
         except P.SourceError:
             days = {}
         soon = (dt.date.today() + dt.timedelta(days=3)).isoformat()
@@ -1304,6 +1306,9 @@ def api_ready(q, body):
             except P.SourceError:
                 hotels = []
         pool = _hotel_pool(hotels, style, lm)
+        if near:
+            placed = [h for h in pool if h.get("km") is not None]
+            pool = [h for h in placed if h["km"] <= 2] or sorted(placed, key=lambda h: h["km"])[:5] or pool
         if not pool:
             return None
         pick = pool[0]
@@ -1327,10 +1332,14 @@ def api_ready(q, body):
         hotel_job = ex.submit(find_hotels)
         try:
             fr = api_flights_search({"origin": o, "destination": d, "depart": dep, "return": ret, "adults": adults,
-                                     "children": children, "infants": infants}, None)
+                                     "children": children, "infants": infants, "direct": "1" if direct else ""}, None)
             tickets = fr.get("tickets") or []
         except P.SourceError:
             tickets = []
+        if direct:
+            tickets = [t for t in tickets if not t.get("transfers")]
+            if cal_ticket and cal_ticket.get("transfers"):
+                cal_ticket = None
         hotel = hotel_job.result()
     flight = min(tickets, key=lambda t: _flight_score(t, style)) if tickets else cal_ticket
     if flight is cal_ticket and flight:
@@ -1362,7 +1371,7 @@ def api_serp_usage(q, body):
 # Counts people (a random id each browser makes, hashed again here) and a few clicks. No names, IPs or trips.
 # Desktop: saved in DATA/stats.json. Website: Render's free disk is wiped on restart, so with STATS_TOKEN
 # (a GitHub token that can only touch gists) the counts live in one secret gist; without it they're temporary.
-STATS_EVENTS = ("ready", "book", "watch")
+STATS_EVENTS = ("ready", "book", "watch", "tweak")
 STATS_FILE = os.path.join(DATA, "stats.json")
 STATS_TOKEN = os.environ.get("STATS_TOKEN", "").strip()
 OWNER_KEY = os.environ.get("OWNER_KEY", "").strip()

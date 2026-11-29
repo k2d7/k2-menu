@@ -1,7 +1,7 @@
 /* Duroob — «رحلتك جاهزة»: one sentence in, one complete trip out (flight, hotel, getting there, total). */
 (function () {
   "use strict";
-  const { X, S, ICON, $, $$, esc, sar, addDays, fmtDay, fmtDayLong, fmtMonth, uid, api, save, withLoad, toast, seg, bindSeg, hero, party, partyLabel,
+  const { X, S, ICON, $, $$, esc, sar, addDays, fmtDay, fmtDayLong, fmtMonth, uid, api, save, withLoad, toast, seg, bindSeg, setSeg, hero, party, partyLabel,
     placeName, airline, hhmm, dur, groupPrice, dailyCost, visaOf, gFlights, gHotels, gMaps, waLink, go, more, cityField, bindCity, travelersField,
     bindTravelers, months12, defaultMonth, errorBox } = window.D;
   const R = { res: null, key: "" };
@@ -21,7 +21,7 @@
     const dest = q.dest, city = dest && dest.city ? dest.city : (dest && D.cityByIata(dest.code) || {}).id || "";
     S.prefs.ready = Object.assign({ style: "best" }, S.prefs.ready, {
       text: text || "", o: q.origin ? q.origin.code : home, city, month: q.month || (q.date ? q.date.slice(0, 7) : defaultMonth()),
-      date: q.date || "", nights: q.nights || 5, budget: q.budget ? Math.round(I18N.toSAR(q.budget)) : 0
+      date: q.date || "", nights: q.nights || 5, budget: q.budget ? Math.round(I18N.toSAR(q.budget)) : 0, direct: false, near: false
     });
     save("prefs"); R.res = null; go("#ready");
   };
@@ -53,6 +53,7 @@
     bindCity(root, "r-city");
     bindTravelers(root, "r-trav");
     bindSeg(root, "rstyle", v => { r.style = v; save("prefs"); run(); });
+    if (!("direct" in r)) { r.direct = false; r.near = false; }
     $("#rask", root).addEventListener("submit", e => {
       e.preventDefault(); const v = $("#rask-in", root).value.trim(); if (!v) return;
       const q = DX.parseQuery(v);
@@ -66,20 +67,117 @@
         nights: Math.max(1, Math.min(30, Number($("#r-nights", root).value) || 5)), budget: Math.round(I18N.toSAR(Number($("#r-budget", root).value || 0))) });
       save("prefs"); $("#r-read", root).textContent = tx("طلبك:") + " " + describe(r); run();
     });
-    const key = JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, S.prefs.people]);
+    const key = keyOf(r);
     if (R.res && R.key === key) draw(); else run();
   });
 
-  async function run() {
+  const keyOf = r => JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, !!r.direct, !!r.near, S.prefs.people]);
+  async function run(tweak) {
     const r = S.prefs.ready, p = party(), box = $("#r-res"); if (!box) return;
-    R.key = JSON.stringify([r.o, r.city, r.month, r.date, r.nights, r.budget, r.style, S.prefs.people]);
+    R.key = keyOf(r);
+    R.tweak = tweak || null;  // what «عدّلها بكلمة» changed, and the trip before it, to say what moved
     try {
       R.res = await withLoad(tx("دروب يرتّب رحلتك: الطيران، والفندق، والوصول…"), () => api("ready", {
         origin: r.o, city: r.city || "", month: r.month, depart: r.date || "", nights: r.nights, adults: p.adults,
-        children: p.childAges.join(","), budget: r.budget || "", style: r.style || "best" }));
-      if (!R.res.demo && R.res.error !== "no_dest") D.hit("ready");
+        children: p.childAges.join(","), budget: r.budget || "", style: r.style || "best", direct: r.direct ? "1" : "", near: r.near ? "1" : "" }));
+      if (!R.res.demo && R.res.error !== "no_dest") D.hit(tweak ? "tweak" : "ready");
       draw();
     } catch (e) { box.innerHTML = errorBox(e); }
+  }
+
+  // ------------------------------------------------------------------ «عدّلها بكلمة»: change the trip with one sentence
+  const KIN = "(زوجتي|زوجي|المدام|ام العيال|اخوي|اختي|ابوي|امي|ربيعي|صديقي|خويي)";
+  function amountIn(s) {  // "بالفين" = 2000, "٣ الاف" = 3000, "1500" = 1500
+    if (/(^|\s|ب)الفين(\s|$)/.test(s)) return 2000;
+    const m = s.match(/(\d[\d,.]*)\s*(الف|الاف|k)?/);
+    if (m) { const n = Number(m[1].replace(/,/g, "")); return m[2] || n < 50 ? n * 1000 : n; }
+    return /(^|\s|ب)الف(\s|$)/.test(s) ? 1000 : null;
+  }
+  function setParty(adults, kids) {
+    const y = new Date().getFullYear(), ps = S.prefs.people.slice();
+    const isKid = p => y - p.by < 12;
+    let grown = ps.filter(p => !isKid(p)), small = ps.filter(isKid);
+    if (adults != null) { grown = grown.slice(0, Math.max(1, adults)); while (grown.length < adults) grown.push({ by: y - 30 }); }
+    if (kids != null) { small = small.slice(0, kids); while (small.length < kids) small.push({ by: y - 8 }); }
+    S.prefs.people = grown.concat(small);
+  }
+  // Reads a short change ("خلها ٤ ليالي", "أرخص بألفين", "طيران مباشر", "طيب ودبي؟") and applies it. Returns what changed.
+  function applyTweak(text, r, res, total) {
+    const t = " " + DX.norm(text) + " ", q = DX.parseQuery(text), done = [];
+    const p = party(), c = res && X.cities.find(x => x.id === res.city.id);
+    // where / from where / when
+    if (q.dest && q.dest.city && q.dest.city !== (res && res.city.id)) { r.city = q.dest.city; done.push(tx("الوجهة") + ": " + L(X.cities.find(x => x.id === q.dest.city))); }
+    else if (q.dest && !q.dest.city && !q.origin) return { error: tx("هالمدينة ما عندي فنادقها للحين. جرّب مدينة ثانية.") };
+    if (q.origin && q.origin.code !== r.o) { r.o = q.origin.code; done.push(tx("من") + " " + D.placeName(r.o)); }
+    if (q.date) { r.date = q.date; r.month = q.date.slice(0, 7); done.push(fmtDay(q.date)); }
+    else if (q.month && q.month !== r.month) { r.month = q.month; r.date = ""; done.push(fmtMonth(q.month)); }
+    // nights
+    if (/(زد|زيد|زود|ضيف)\s*ليله|ليله\s*(زياده|زود)|one more night/.test(t)) { r.nights = Math.min(30, r.nights + 1); done.push(P(r.nights, "night")); }
+    else if (/(نقص|انقص|شيل)\s*ليله|ليله\s*اقل|one less night/.test(t)) { r.nights = Math.max(1, r.nights - 1); done.push(P(r.nights, "night")); }
+    else if (q.nights && q.nights !== r.nights) { r.nights = q.nights; done.push(P(r.nights, "night")); }
+    // people
+    const kidsM = t.match(/(\d+|[^\s]+)\s*(اطفال|عيال|بزران|اولاد|kids|children)/);
+    if (/(لحالي|لوحدي|انا بس|alone|just me)/.test(t)) { setParty(1, 0); done.push(partyLabel(party())); }
+    else if (/انا\s*و/.test(t) && q.people) { setParty(q.people.adults, q.people.children || null); done.push(partyLabel(party())); }
+    else if (new RegExp(`${KIN}\\s*(بيجي|بتجي|بيجون|معنا|معي|بعد)|(معنا|معي|مع|و)\\s*${KIN}`).test(t)) { setParty(p.adults + 1, null); done.push(partyLabel(party())); }
+    else if (/(\d+|[^\s]+)\s*(اشخاص|شخص|نفر|بالغين|كبار|adults?|people)/.test(t) && q.people) { setParty(q.people.adults, null); done.push(partyLabel(party())); }
+    if (/(بدون|بلا)\s*(الاطفال|اطفال|العيال|عيال|البزران)/.test(t)) { setParty(null, 0); done.push(partyLabel(party())); }
+    else if (kidsM && DX.numIn(kidsM[1])) { setParty(null, DX.numIn(kidsM[1])); done.push(partyLabel(party())); }
+    else if (/(طفلين|ولدين|بنتين|ولد وبنت)/.test(t)) { setParty(null, 2); done.push(partyLabel(party())); }
+    // flight: direct or not
+    if (/(مو لازم|مب لازم|عادي)\s*مباشر|عادي\s*(توقف|ترانزيت)/.test(t)) { if (r.direct) { r.direct = false; done.push(tx("الطيران مع توقف عادي")); } }
+    else if (/مباشر|بدون (توقف|ترانزيت)|direct|non ?stop/.test(t)) { r.direct = true; done.push(tx("طيران مباشر بس")); }
+    // hotel: closer, nicer, cheaper
+    const lm = c && c.landmarks && c.landmarks[0];
+    if (/(مو لازم|عادي)\s*(قريب|بعيد)|بعيد عادي/.test(t)) { if (r.near) { r.near = false; done.push(tx("الفندق مو لازم قريب")); } }
+    else if (/(قريب|اقرب|بالوسط|وسط البلد|بالنص|close|closer|central)/.test(t)) { r.near = true; done.push(tx("فندق قريب من") + " " + (lm ? L(lm) : tx("وسط المدينة"))); }
+    const cheaper = t.match(/ارخص\s*(ب\s*)?(\d[\d,.]*\s*(الف|الاف|k)?|الفين|الف)/);
+    if (cheaper && total) { const cut = I18N.toSAR(amountIn(cheaper[0].replace(/^ارخص\s*/, "")) || 0); if (cut) { r.budget = Math.max(500, Math.round(total - cut)); r.style = "cheap"; done.push(`${tx("بحدود")} ${sar(r.budget)}`); } }
+    else if (/(ارخص|الارخص|رخيص|وفر|cheap)/.test(t)) { r.style = "cheap"; done.push(tx("الأرخص")); }
+    else if (/(اريح|مريح|افخم|فخم|احسن فندق|فندق احسن|افضل فندق|فندق افضل|comfort|nicer|fancier|luxury)/.test(t)) { r.style = "comfort"; done.push(tx("الأريح")); }
+    else if (/(الافضل|متوازن|الوسط|best)/.test(t)) { r.style = "best"; done.push(tx("الأفضل")); }
+    // budget said plainly ("بحدود ٥ آلاف"), or dropped
+    if (/(بدون|بلا|انس|شيل)\s*(ال)?ميزاني/.test(t)) { r.budget = 0; done.push(tx("بدون ميزانية")); }
+    else if (q.budget && !cheaper) { r.budget = Math.round(I18N.toSAR(q.budget)); done.push(`${tx("بحدود")} ${sar(r.budget)}`); }
+    return { done: done.filter((x, i, a) => a.indexOf(x) === i) };
+  }
+  function tweakBox(res, t) {
+    const r = S.prefs.ready, ex = [r.nights > 2 ? tx("خلها") + " " + P(r.nights - 1, "night") : tx("زد ليلة"), tx("أرخص بألف"), tx("طيران مباشر"), tx("فندق أقرب"), tx("أبي فندق أريح")];
+    return `<form class="tweak" id="r-tweak" autocomplete="off">
+      <label for="r-tweak-in" class="tweak-title">${tx("عدّلها بكلمة")}</label>
+      <div class="ask-row"><input id="r-tweak-in" placeholder="${tx("مثلاً: خلها ٤ ليالي، أو زوجتي بتجي معنا، أو طيب ودبي؟")}"><button class="btn btn-primary" type="submit">${tx("عدّل")}</button></div>
+      <div class="chip-set">${ex.map(e => `<button type="button" class="chip" data-tw="${esc(e)}">${esc(e)}</button>`).join("")}</div></form>`;
+  }
+  function bindTweak(box, res, t) {
+    const form = $("#r-tweak", box), inp = $("#r-tweak-in", box); if (!form) return;
+    const go_ = text => {
+      const r = S.prefs.ready, before = { total: t.total, hotel: res.hotel ? res.hotel.name : "", km: res.hotel ? res.hotel.km : null, city: res.city.id };
+      const out = applyTweak(text, r, res, t.total);
+      if (out.error) return toast(out.error);
+      if (!out.done.length) return toast(tx("ما فهمت التعديل. جرّب: «خلها ٤ ليالي» أو «أرخص» أو «طيران مباشر» أو «طيب ودبي؟»"));
+      r.text = ""; save("prefs");
+      const read = $("#r-read"); if (read) read.textContent = tx("طلبك:") + " " + describe(r);
+      setSeg(document, "rstyle", r.style || "best");
+      run({ done: out.done, before });
+    };
+    form.addEventListener("submit", e => { e.preventDefault(); const v = inp.value.trim(); if (v) go_(v); else inp.focus(); });
+    $$("[data-tw]", box).forEach(b => b.addEventListener("click", () => go_(b.dataset.tw)));
+  }
+  // After a tweak: one line on what changed and what it did to the total.
+  function tweakNote(res, t) {
+    const w = R.tweak; if (!w) return "";
+    const b = w.before, bits = [];
+    if (b.city === res.city.id && b.total && t.total) {
+      const d = Math.round(t.total - b.total);
+      if (Math.abs(d) >= 1) bits.push(d < 0 ? `<b class="v-good">${tx("نزلت")} ${sar(-d)}</b>` : `<b class="warn-text">${tx("زادت")} ${sar(d)}</b>`);
+      else bits.push(tx("نفس السعر"));
+      if (res.hotel && b.hotel && res.hotel.name !== b.hotel) {
+        let near = "";
+        if (res.hotel.km != null && b.km != null && Math.abs(res.hotel.km - b.km) >= 0.3) near = ` (${res.hotel.km < b.km ? tx("أقرب") : tx("أبعد")} ${Math.abs(res.hotel.km - b.km).toFixed(1)} ${tx("كم")})`;
+        bits.push(`${tx("الفندق صار")} ${esc(res.hotel.name)}${near}`);
+      }
+    }
+    return `<div class="tweak-note" role="status">✓ ${tx("عدّلتها:")} ${w.done.map(esc).join(tx("، "))}${bits.length ? " · " + bits.join(" · ") : ""}</div>`;
   }
 
   function totals(res) {
@@ -101,7 +199,7 @@
     const hotelLink = h ? (h.link || gHotels(h.name, c.en)) : gHotels("hotels", c.en);
     const fit = budget ? budget - t.total : null;
     const name = L(c);
-    box.innerHTML = `<article class="panel ready">
+    box.innerHTML = `${tweakNote(res, t)}<article class="panel ready">
       ${h && h.image ? `<div class="ready-cover"><img src="${esc(h.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>` : ""}
       <header class="ready-head">
         ${res.auto_city ? `<span class="eyebrow">${tx("اخترتها لك: أنسب وجهة لطلبك هالشهر")}</span>` : ""}
@@ -142,6 +240,7 @@
         ${fit == null ? "" : fit >= 0 ? `<span class="badge cheap">${tx("داخل ميزانيتك")} · ${tx("يبقى لك")} ${sar(fit)}</span>`
           : `<span class="badge warn">${tx("فوق ميزانيتك بـ")} ${sar(-fit)}</span>`}
       </footer>
+      ${res.demo ? "" : tweakBox(res, t)}
       <div class="row ready-actions">
         <button type="button" class="btn btn-primary" id="r-watch" ${res.demo ? "disabled" : ""}>${ICON.bell} ${(S.watches || []).some(w => w.id === watchId(res)) ? tx("تراقبها ✓") : tx("راقبها")}</button>
         <button type="button" class="btn btn-ghost" id="r-save">${ICON.scroll} ${tx("احفظها في رحلاتي")}</button>
@@ -151,6 +250,7 @@
       <p class="small muted" style="margin:0">${res.demo ? tx("أسعار تجريبية. ") : ""}${tx("الأسعار وقت البحث وتتغير. تأكد منها في صفحة الحجز. المصروف تقديري.")}</p>
     </article>`;
     $("#r-save", box).addEventListener("click", () => saveTrip(res, t));
+    bindTweak(box, res, t);
     const wb = $("#r-watch", box);
     wb.addEventListener("click", async () => { if (await watchTrip(res, t) !== false) { D.hit("watch"); wb.innerHTML = `${ICON.bell} ${tx("تراقبها ✓")}`; } });
     $$("[data-rstyle]", box).forEach(b => b.addEventListener("click", () => {

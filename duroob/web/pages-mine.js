@@ -41,21 +41,17 @@
         </svg>
       </section>
       <div class="home-grid">
-        <div style="display:grid;gap:16px">
-          ${soon.length ? `<section class="panel panel-pad"><h2 class="sec">${tx("تذكيرات قريبة")}</h2>${soon.slice(0, 5).map(r => `<div class="rem ${r.date <= today() ? "due" : ""}"><span class="rem-date">${esc(fmtDay(r.date))}</span><span>${esc(r.text)} <span class="small muted">· ${esc(r.trip.name)}</span></span><a class="btn btn-ghost btn-sm" href="#trips" data-open-trip="${r.trip.id}">${tx("افتح")}</a></div>`).join("")}</section>` : ""}
-          ${bridge ? `<section class="panel panel-pad" style="display:grid;gap:8px"><span class="eyebrow">${tx("أقرب فرصة سفر")}</span>
-            <h2 class="sec" style="margin:0">${esc(bridge.name)}: ${P(bridge.length, "day")}</h2>
-            <p style="margin:0">${esc(fmtDayLong(bridge.from))} – ${esc(fmtDayLong(bridge.to))}${bridge.leave ? ` · ${tx("تاخذ")} ${P(bridge.leave, "day")} ${tx("إجازة")}` : tx(" · بدون إجازة")}</p>
-            <div class="row"><button type="button" class="btn btn-primary btn-sm" id="home-where">${tx("وين أروح فيها؟")}</button><a class="btn btn-ghost btn-sm" href="#holidays">${tx("كل الإجازات")}</a></div></section>` : ""}
-        </div>
-        <div style="display:grid;gap:16px">
-          <section class="panel panel-pad" style="display:grid;gap:8px"><div class="file-head"><h2 class="sec" style="margin:0">${tx("متابعاتي")}</h2><a class="btn btn-ghost btn-sm" href="#watch">${tx("كل المتابعات")}</a></div>
-            ${watches.length ? watches.map(w => `<div class="settle-row"><span>${esc(w.label)}</span><b class="num">${sar(w.last)}</b></div>`).join("") : `<p class="muted" style="margin:0">${tx("ما تراقب شي للحين. اضغط «راقب» على أي رحلة أو فندق، ونعلمك إذا نزل سعره.")}</p>`}</section>
-          ${D.canSuggest() ? `<section class="panel panel-pad" style="display:grid;gap:8px"><h2 class="sec" style="margin:0">${tx("عندك اقتراح؟")}</h2>
-            <p class="muted" style="margin:0">${tx("دروب للحين في التجربة، وكلمتك تفرق.")}</p>
-            <div class="row"><button type="button" class="btn btn-primary btn-sm" data-suggest>${ICON.share} ${tx("اقتراحك")}</button></div></section>` : ""}
-          <section class="panel lore-card"><span class="eyebrow">${tx("من دروب التاريخ")}</span><blockquote>${esc(lore[1])}</blockquote><cite>${esc(lore[0])}</cite></section>
-        </div>
+        ${soon.length ? `<section class="panel panel-pad wide"><h2 class="sec">${tx("تذكيرات قريبة")}</h2>${soon.slice(0, 5).map(r => `<div class="rem ${r.date <= today() ? "due" : ""}"><span class="rem-date">${esc(fmtDay(r.date))}</span><span>${esc(r.text)} <span class="small muted">· ${esc(r.trip.name)}</span></span><a class="btn btn-ghost btn-sm" href="#trips" data-open-trip="${r.trip.id}">${tx("افتح")}</a></div>`).join("")}</section>` : ""}
+        ${bridge ? `<section class="panel panel-pad" style="display:grid;gap:8px"><span class="eyebrow">${tx("أقرب فرصة سفر")}</span>
+          <h2 class="sec" style="margin:0">${esc(bridge.name)}: ${P(bridge.length, "day")}</h2>
+          <p style="margin:0">${esc(fmtDayLong(bridge.from))} – ${esc(fmtDayLong(bridge.to))}${bridge.leave ? ` · ${tx("تاخذ")} ${P(bridge.leave, "day")} ${tx("إجازة")}` : tx(" · بدون إجازة")}</p>
+          <div class="row"><button type="button" class="btn btn-primary btn-sm" id="home-where">${tx("وين أروح فيها؟")}</button><a class="btn btn-ghost btn-sm" href="#holidays">${tx("كل الإجازات")}</a></div></section>` : ""}
+        <section class="panel panel-pad" style="display:grid;gap:8px"><div class="file-head"><h2 class="sec" style="margin:0">${tx("متابعاتي")}</h2><a class="btn btn-ghost btn-sm" href="#watch">${tx("كل المتابعات")}</a></div>
+          ${watches.length ? watches.map(w => `<div class="settle-row"><span>${esc(w.label)}</span><b class="num">${sar(w.last)}</b></div>`).join("") : `<p class="muted" style="margin:0">${tx("ما تراقب شي للحين. اضغط «راقب» على أي رحلة أو فندق، ونعلمك إذا نزل سعره.")}</p>`}</section>
+        ${D.canSuggest() ? `<section class="panel panel-pad" style="display:grid;gap:8px"><h2 class="sec" style="margin:0">${tx("عندك اقتراح؟")}</h2>
+          <p class="muted" style="margin:0">${tx("دروب للحين في التجربة، وكلمتك تفرق.")}</p>
+          <div class="row"><button type="button" class="btn btn-primary btn-sm" data-suggest>${ICON.share} ${tx("اقتراحك")}</button></div></section>` : ""}
+        <section class="panel lore-card"><span class="eyebrow">${tx("من دروب التاريخ")}</span><blockquote>${esc(lore[1])}</blockquote><cite>${esc(lore[0])}</cite></section>
       </div>`;
     const hw = $("#home-where"); hw && hw.addEventListener("click", () => { S.prefs.whereWindow = { from: bridge.from, to: bridge.to }; go("#where"); });
     $$("[data-open-trip]", root).forEach(a => a.addEventListener("click", () => { openId = a.dataset.openTrip; }));
@@ -353,7 +349,8 @@
         <div class="kv">${tile(s.users, tx("مستخدمين"), `${tx("جدد هالأسبوع")}: ${s.users_new_7} · ${tx("نشطين")}: ${s.users_active_7}`)}
           ${tile(s.ready, tx("رحلات رتّبها"), `${tx("آخر ٧ أيام")}: ${s.ready_7}`)}
           ${tile(s.book, tx("ضغطات «احجز»"), `${tx("آخر ٧ أيام")}: ${s.book_7}`)}
-          ${tile(s.watch, tx("ضغطات «راقبها»"), `${tx("آخر ٧ أيام")}: ${s.watch_7}`)}</div>
+          ${tile(s.watch, tx("ضغطات «راقبها»"), `${tx("آخر ٧ أيام")}: ${s.watch_7}`)}
+          ${tile(s.tweak || 0, tx("تعديلات بالكلام"), `${tx("آخر ٧ أيام")}: ${s.tweak_7 || 0}`)}</div>
         <p class="small muted" style="margin:0">${tx("من يوم")} ${esc(fmtDay(s.since))} · ${tx("بدون أسماء أو أرقام أو أماكن: كل جهاز له رقم عشوائي بس.")} ${store}${s.ok ? "" : ` <span class="warn-text">${tx("ما قدرنا نوصل GitHub، بنحاول مرة ثانية.")}</span>`}</p>`;
     }).catch(e => { const box = $("#s-stats"); if (box) box.querySelector("div").textContent = e.code === "owner" ? tx("رابط صاحب دروب غلط أو مو مفعّل في Render.") : e.message; });
     // Google searches left this month (reading it is free)

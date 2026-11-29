@@ -210,5 +210,5 @@
     return out;
   }
 
-  window.DX = { COUNTRY, countryCard, prayerTimes, qibla, packingList, makeReminders, shareCard, parseQuery, tzOffset };
+  window.DX = { COUNTRY, countryCard, prayerTimes, qibla, packingList, makeReminders, shareCard, parseQuery, tzOffset, norm, numIn };
 })();
