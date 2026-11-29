@@ -1038,8 +1038,19 @@ def api_budget(q, body):
     for c in CITIES.values():
         if c.get("iata") and c["id"] != "g293993" and c["iata"] not in by_iata:
             by_iata[c["iata"]] = c
-    tickets, _ = _anywhere(cfg, o, month, False)
+    tickets, google = _anywhere(cfg, o, month, False)
     budget = float(q.get("budget") or 0)
+    # The free cache knows few far-away routes months ahead (Jeddah–Paris in February: nothing), so with a budget,
+    # also ask Google Travel Explore once (cached 12h) and keep the cheaper price for each place.
+    if budget and not google and cfg.get("serp_key") and month <= months_ahead(6)[-1]:
+        try:
+            have = {t["destination"]: t for t in tickets}
+            for t in P.serp_explore(cfg["serp_key"], o, month, False):
+                if t["destination"] not in have or t["price"] < have[t["destination"]]["price"]:
+                    have[t["destination"]] = t
+            tickets = list(have.values())
+        except P.SourceError:
+            pass
     home_cc = (by_iata.get(o) or {}).get("country") or (AIRPORTS.get(o) or {}).get("cc") or "SA"
     cands = sorted((t for t in tickets if t["destination"] in by_iata and t["destination"] != o), key=lambda t: t["price"])
     if budget:
